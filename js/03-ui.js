@@ -11,54 +11,185 @@ const Toast = {
     const icons = { success: 'check', error: 'x', info: 'info' };
     const el = document.createElement('div');
     el.className = `toast ${type}`;
-    el.innerHTML = `<span class="toast-ico">${ic(icons[type])}</span><span>${esc(msg)}</span>`;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    el.innerHTML = `${ic(icons[type])}<span>${esc(msg)}</span>`;
     $('#toastRoot').appendChild(el);
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, 3200);
   },
 };
 
+/* Modale unica dell'app. Sul telefono e' un foglio dal basso (o a schermo
+   intero con full: true). Il tasto Indietro la chiude invece di uscire dalla
+   pagina: all'apertura si aggiunge una voce di history, tolta alla chiusura.
+   - guard(): se ritorna true la chiusura chiede conferma (modifiche non salvate)
+   - layer: funzione che chiude il pannello interno aperto (es. scelta esercizio) */
 const Modal = {
-  open({ title, body, footer, wide = false, locked = false, onMount }) {
+  isOpen: false, layer: null, _guard: null, _locked: false, _onClose: null,
+  _pushed: false, _popping: false, _after: [], _timer: null, _focus: null,
+
+  open({ title, body, footer, wide = false, full = false, locked = false, guard = null, headExtra = '', closeIcon = 'x', closeLabel = null, onMount, onClose = null }) {
     const root = $('#modalRoot');
+    clearTimeout(this._timer); // una chiusura appena avviata non deve svuotare la nuova modale
+    if (this.isOpen) this._onClose?.();
+    else this._focus = document.activeElement;
     root.innerHTML = `
       <div class="modal-backdrop"></div>
-      <div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">
-        <div class="modal-head"><h3>${esc(title)}</h3>${locked ? '' : `<button class="btn-icon modal-close" aria-label="${t('close')}">${ic('x')}</button>`}</div>
+      <div class="modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
+        <div class="modal-head"><h3 id="modalTitle">${esc(title)}</h3>${headExtra}${locked ? '' : `<button type="button" class="btn-icon modal-close" aria-label="${closeLabel || t('close')}">${ic(closeIcon)}</button>`}</div>
         <div class="modal-body">${body}</div>
         ${footer ? `<div class="modal-foot">${footer}</div>` : ''}
       </div>`;
+    this.isOpen = true;
+    this.layer = null;
+    this._guard = guard;
+    this._locked = locked;
+    this._onClose = onClose;
+    document.body.classList.add('modal-open');
     requestAnimationFrame(() => root.classList.add('open'));
     if (!locked) {
-      $('.modal-close', root).onclick = () => Modal.close();
-      $('.modal-backdrop', root).onclick = () => Modal.close();
+      $('.modal-close', root).onclick = () => Modal.requestClose();
+      $('.modal-backdrop', root).onclick = () => Modal.requestClose();
+      this._push();
     }
+    // tastiera numerica col separatore decimale su ogni campo numero
+    $$('input[type="number"]', root).forEach(i => { if (!i.inputMode) i.inputMode = 'decimal'; });
     if (onMount) onMount(root);
+    $('.modal', root).focus({ preventScroll: true });
     return root;
   },
+
+  _push() {
+    if (this._pushed || this._popping) return;
+    history.pushState({ fwsModal: true }, '');
+    this._pushed = true;
+  },
+
+  /* Chiusura chiesta dall'utente (X, sfondo, Esc, Indietro) */
+  requestClose() {
+    if (this._locked) return;
+    if ($('.modal-ask')) { $('.modal-ask').remove(); return; }
+    if (this.layer) { this.layer(); return; }
+    if (this._guard?.()) { this.ask(t('unsavedQ'), t('discardChanges'), () => this.close()); return; }
+    this.close();
+  },
+
   close() {
+    if (!this.isOpen) return;
     const root = $('#modalRoot');
+    this.isOpen = false;
+    this.layer = this._guard = null;
+    const cb = this._onClose; this._onClose = null;
     root.classList.remove('open');
-    setTimeout(() => { root.innerHTML = ''; }, 280);
+    document.body.classList.remove('modal-open');
+    this._timer = setTimeout(() => { root.innerHTML = ''; }, 280);
+    if (this._pushed) { this._pushed = false; this._popping = true; history.back(); }
+    this._focus?.focus?.({ preventScroll: true });
+    cb?.();
+  },
+
+  /* Chiude e poi esegue fn, a history ormai assestata (serve prima di navigare) */
+  closeThen(fn) {
+    this.close();
+    if (this._popping) this._after.push(fn); else fn();
+  },
+
+  /* Conferma dentro la modale aperta, senza sostituirla */
+  ask(msg, yesLabel, onYes, danger = true) {
+    const box = $('#modalRoot .modal');
+    if (!box) return;
+    box.insertAdjacentHTML('beforeend', `<div class="modal-ask" role="alertdialog" aria-label="${esc(msg)}"><div>
+      <p>${esc(msg)}</p>
+      <div class="row"><button type="button" class="btn" data-no>${t('goBack')}</button><button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-yes>${esc(yesLabel)}</button></div>
+    </div></div>`);
+    const el = $('.modal-ask', box);
+    $('[data-no]', el).onclick = () => el.remove();
+    $('[data-yes]', el).onclick = () => { el.remove(); onYes(); };
+    el.onclick = e => { if (e.target === el) el.remove(); };
+    $('[data-no]', el).focus();
+  },
+
+  init() {
+    window.addEventListener('popstate', () => {
+      if (this._popping) { // pop provocato da close()
+        this._popping = false;
+        if (this.isOpen && !this._locked) this._push();
+        this._after.splice(0).forEach(fn => fn());
+        return;
+      }
+      if (!this._pushed) return;
+      this._pushed = false; // Indietro del telefono: la voce e' gia' stata consumata
+      this.requestClose();
+      if (this.isOpen) this._push();
+    });
+    document.addEventListener('keydown', e => {
+      if (!this.isOpen) return;
+      if (e.key === 'Escape') { e.preventDefault(); this.requestClose(); }
+      if (e.key === 'Tab') { // il focus resta nella modale
+        const f = $$('#modalRoot button, #modalRoot input, #modalRoot select, #modalRoot textarea').filter(x => !x.disabled && x.offsetParent);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
   },
 };
 
 function confirmDialog(msg, onYes) {
   Modal.open({
     title: t('confirm'),
-    body: `<p style="font-size:14px">${esc(msg)}</p>`,
+    body: `<p>${esc(msg)}</p>`,
     footer: `<button class="btn" id="cfNo">${t('cancel')}</button><button class="btn btn-danger" id="cfYes">${t('del')}</button>`,
     onMount(root) {
       $('#cfNo', root).onclick = () => Modal.close();
-      $('#cfYes', root).onclick = () => { Modal.close(); onYes(); };
+      $('#cfYes', root).onclick = () => Modal.closeThen(onYes);
     },
   });
 }
+
+/* Foglio di azioni: [{ icon, label, sub, danger, run }] */
+function actionSheet(title, items) {
+  Modal.open({
+    title,
+    body: `<div class="act-list">${items.map((a, i) => `<button type="button" class="act-row ${a.danger ? 'danger' : ''} ${a.current ? 'current' : ''}" data-act="${i}">${ic(a.icon)}<span><b>${esc(a.label)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</span></button>`).join('')}</div>`,
+    onMount(root) {
+      $$('[data-act]', root).forEach(b => b.onclick = () => Modal.closeThen(items[Number(b.dataset.act)].run));
+    },
+  });
+}
+
+/* Spiegazioni delle metriche: una sola bolla, posizionata sull'icona toccata */
+const Tip = {
+  el: null, src: null,
+  hide() { this.el?.remove(); this.el = this.src = null; },
+  show(btn) {
+    this.hide();
+    const b = document.createElement('div');
+    b.className = 'tip-bubble';
+    b.setAttribute('role', 'tooltip');
+    b.textContent = btn.dataset.tip;
+    document.body.appendChild(b);
+    const r = btn.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = Math.max(16, Math.min(innerWidth - w - 16, r.right - w + 8)) + 'px';
+    b.style.top = (r.top - h - 8 > 72 ? r.top - h - 8 : r.bottom + 8) + 'px';
+    this.el = b; this.src = btn;
+  },
+  init() {
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('.info-tip');
+      if (btn && this.src !== btn) this.show(btn); else this.hide();
+    });
+    window.addEventListener('scroll', () => this.hide(), { passive: true });
+  },
+};
+const infoTip = (tip, cls = '') => `<button type="button" class="info-tip ${cls}" data-tip="${esc(tip)}" aria-label="${t('infoLbl')}">${ic('info')}</button>`;
 
 function validateForm(root) {
   let ok = true;
   $$('[data-req]', root).forEach(inp => {
     const bad = inp.value.trim() === '' || (inp.dataset.pos !== undefined && Number(inp.value) < 0);
     inp.classList.toggle('invalid', bad);
+    if (bad && ok) inp.scrollIntoView({ block: 'center' });
     if (bad) ok = false;
   });
   return ok;
@@ -73,42 +204,45 @@ const Charts = {
   make(canvasId, config) {
     const ctx = $('#' + canvasId);
     if (!ctx) return null;
+    // una sola serie: il titolo della card dice gia' cos'e', la legenda e' rumore
+    if (config.data.datasets.length === 1 && config.type !== 'doughnut') {
+      config.options = { ...config.options, plugins: { ...config.options.plugins, legend: { display: false } } };
+    }
     const c = new Chart(ctx, config);
     this.registry.push(c);
     return c;
   },
   baseOpts(extra = {}) {
     const css = getComputedStyle(document.documentElement);
-    const grid = css.getPropertyValue('--border').trim();
-    const text = css.getPropertyValue('--text-soft').trim();
+    const v = k => css.getPropertyValue(k).trim();
+    const grid = v('--border'), text = v('--text-soft');
+    const font = { family: 'Archivo', size: 12 };
     return {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
-      animation: { duration: 700, easing: 'easeOutQuart' },
+      animation: { duration: 350, easing: 'easeOutQuart' },
       plugins: {
-        legend: { labels: { color: text, boxWidth: 12, boxHeight: 12, usePointStyle: true, font: { family: 'Inter', size: 11 } } },
-        tooltip: {
-          backgroundColor: 'rgba(15,23,42,.92)', padding: 10, cornerRadius: 10,
-          titleFont: { family: 'Inter', weight: '700' }, bodyFont: { family: 'Inter' },
-        },
+        legend: { align: 'start', labels: { color: text, boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: 'circle', font } },
+        tooltip: { backgroundColor: v('--text'), titleColor: v('--bg'), bodyColor: v('--bg'), padding: 12, cornerRadius: 8, titleFont: { family: 'Archivo', weight: '600' }, bodyFont: { family: 'Archivo' }, boxPadding: 4 },
       },
       scales: {
-        x: { grid: { color: grid, drawOnChartArea: false }, ticks: { color: text, font: { family: 'Inter', size: 10.5 } } },
-        y: { grid: { color: grid }, ticks: { color: text, font: { family: 'Inter', size: 10.5 } }, border: { display: false } },
+        x: { grid: { display: false }, border: { color: grid }, ticks: { color: text, font, maxRotation: 0, autoSkipPadding: 16 } },
+        y: { grid: { color: grid }, ticks: { color: text, font, maxTicksLimit: 6 }, border: { display: false } },
       },
       ...extra,
     };
   },
-  colors: { emerald: '#10b981', blue: '#2563eb', amber: '#f59e0b', red: '#ef4444', purple: '#8b5cf6' },
-  gradient(canvasId, color) {
-    const ctx = $('#' + canvasId)?.getContext('2d');
-    if (!ctx) return color + '22';
-    const g = ctx.createLinearGradient(0, 0, 0, 280);
-    g.addColorStop(0, color + '4d');
-    g.addColorStop(1, color + '05');
-    return g;
+  /* Un accento per la serie che conta, passi neutri per le altre.
+     Valori esadecimali: ai colori si accoda l'alfa (es. + 'cc'). */
+  get colors() {
+    return document.documentElement.dataset.theme === 'dark'
+      ? { emerald: '#46bd8b', blue: '#a9aea8', amber: '#dba64a', red: '#ee7c72', purple: '#6c716b' }
+      : { emerald: '#0a7650', blue: '#5b605b', amber: '#b67a17', red: '#b8322a', purple: '#a3a8a2' };
   },
+  /* Barre neutre con l'ultima (la piu' recente) in evidenza */
+  lastAccent(n) { return [...Array(n)].map((_, i) => i === n - 1 ? this.colors.emerald : this.colors.purple + '99'); },
+  gradient(canvasId, color) { return color + '14'; }, // campitura piatta, appena accennata
 };
 
 /* =====================================================================
@@ -192,6 +326,31 @@ const Stats = {
       if (e) return { ...e, date: w.date };
     }
     return null;
+  },
+
+  /* Dischi per lato (kg, dal piu' grande) su bilanciere da `bar` kg.
+     missing = quanto del peso totale non si compone coi dischi comuni. */
+  platesPerSide(weight, bar = 20) {
+    if (!(weight >= bar)) return null;
+    let left = (weight - bar) / 2;
+    const plates = [];
+    for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (left >= p - 1e-9) { plates.push(p); left -= p; }
+    return { plates, missing: Math.round(left * 2 * 100) / 100 };
+  },
+  /* Riconosce dal nome gli esercizi col bilanciere olimpico */
+  isBarbell(name) {
+    const n = name.toLowerCase();
+    if (/manubri|dumbbell|\bez\b|macchina|machine|multipower|smith|goblet|hack|bulgar|kettlebell|cav[oi]|cable|pistol|sissy|jump/.test(n)) return false;
+    return /bilanciere|barbell|squat|stacco|deadlift|hip thrust|good morning|bench press|military press/.test(n);
+  },
+
+  /* Modello fermo da piu' tempo: e' il prossimo dello split, qualunque sia */
+  nextTemplate() {
+    const last = {};
+    Store.data.workouts.forEach(w => { const k = w.name.trim().toLowerCase(); if (!last[k] || w.date > last[k]) last[k] = w.date; });
+    return Store.data.templates
+      .map((tpl, i) => ({ tpl, i, last: last[tpl.name.trim().toLowerCase()] || '' }))
+      .sort((a, b) => a.last.localeCompare(b.last) || a.i - b.i)[0] || null;
   },
 
   /* Doppia progressione: RPE basso → sali, 9 → ripeti, 10 → scendi */
@@ -354,7 +513,9 @@ const Stats = {
 /* =====================================================================
    GENERIC TABLE — ordinamento, ricerca, paginazione, export CSV
    ===================================================================== */
-function renderTable({ mountId, columns, rows, pageSize = 8, csvName, onEdit, onDelete, onShare, emptyMsg }) {
+/* `mobile(row)` → { title, sub, end }: sul telefono la riga diventa una voce
+   toccabile (apre la modifica) con il menu delle altre azioni. */
+function renderTable({ mountId, columns, rows, pageSize = 8, csvName, onEdit, onDelete, onShare, emptyMsg, mobile }) {
   const mount = $('#' + mountId);
   if (!mount) return;
   let state = { sortKey: columns[0].key, sortDir: -1, page: 1, q: '' };
@@ -380,7 +541,7 @@ function renderTable({ mountId, columns, rows, pageSize = 8, csvName, onEdit, on
     const slice = all.slice((state.page - 1) * pageSize, state.page * pageSize);
 
     const thead = columns.map(c =>
-      `<th data-k="${c.key}">${esc(c.label)}${state.sortKey === c.key ? `<span class="sort-arrow">${state.sortDir > 0 ? '▲' : '▼'}</span>` : ''}</th>`
+      `<th data-k="${c.key}">${esc(c.label)}${state.sortKey === c.key ? ic(state.sortDir > 0 ? 'chevU' : 'chevD') : ''}</th>`
     ).join('') + (onEdit || onDelete || onShare ? '<th></th>' : '');
 
     const tbody = slice.length ? slice.map(row => `<tr>
@@ -393,11 +554,19 @@ function renderTable({ mountId, columns, rows, pageSize = 8, csvName, onEdit, on
     </tr>`).join('')
       : `<tr><td colspan="${columns.length + 1}"><div class="empty-state"><div class="es-ico">${ic('inbox')}</div><b>${t('noResults')}</b><p>${esc(emptyMsg || t('noData'))}</p></div></td></tr>`;
 
-    let pager = '';
-    for (let p = 1; p <= pages; p++) pager += `<button class="${p === state.page ? 'active' : ''}" data-pg="${p}">${p}</button>`;
+    const pager = pages > 1 ? `
+      <button type="button" class="btn-icon" data-pg="${state.page - 1}" aria-label="${t('prevPage')}" ${state.page === 1 ? 'disabled style="opacity:.35"' : ''}>${ic('chevL')}</button>
+      <span>${state.page} / ${pages}</span>
+      <button type="button" class="btn-icon" data-pg="${state.page + 1}" aria-label="${t('nextPage')}" ${state.page === pages ? 'disabled style="opacity:.35"' : ''}>${ic('chevR')}</button>` : '';
+    const mlist = mobile && slice.length ? `<div class="m-list">${slice.map(row => {
+      const m = mobile(row);
+      return `<div class="list-row"><button type="button" class="m-open" data-edit="${row.id}"><span class="list-main"><b>${m.title}</b><span>${m.sub}</span></span><span class="list-end"><b>${m.end}</b></span></button>
+        <button type="button" class="btn-icon" data-more="${row.id}" aria-label="${t('moreActions')}">${ic('more')}</button></div>`;
+    }).join('')}</div>` : '';
+    mount.classList.toggle('has-mlist', !!mlist);
 
     mount.innerHTML = `
-      <div class="table-scroll"><table class="data-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>
+      <div class="table-scroll"><table class="data-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>${mlist}
       <div class="table-footer"><span>${all.length} ${t('items')}</span><div class="pager">${pager}</div></div>`;
 
     $$('th[data-k]', mount).forEach(th => th.onclick = () => {
@@ -408,6 +577,14 @@ function renderTable({ mountId, columns, rows, pageSize = 8, csvName, onEdit, on
     $$('[data-pg]', mount).forEach(b => b.onclick = () => { state.page = Number(b.dataset.pg); draw(); });
     if (onEdit) $$('[data-edit]', mount).forEach(b => b.onclick = () => onEdit(b.dataset.edit));
     if (onDelete) $$('[data-del]', mount).forEach(b => b.onclick = () => onDelete(b.dataset.del));
+    $$('[data-more]', mount).forEach(b => b.onclick = () => {
+      const id = b.dataset.more;
+      actionSheet(t('moreActions'), [
+        onEdit && { icon: 'pencil', label: t('edit'), run: () => onEdit(id) },
+        onShare && { icon: 'share', label: t('share'), run: () => onShare(id) },
+        onDelete && { icon: 'trash', label: t('del'), danger: true, run: () => onDelete(id) },
+      ].filter(Boolean));
+    });
     if (onShare) $$('[data-share]', mount).forEach(b => b.onclick = () => onShare(b.dataset.share));
   }
 
@@ -452,7 +629,6 @@ function statTips() {
   return {
     [t('curWeight')]: t('tipWeight'), 'BMI': t('tipBmi'), [t('bodyFat')]: t('tipBf'),
     [t('streak')]: t('tipStreak'), [t('workouts7')]: t('tipWork7'),
-    [t('nextSession')]: t('tipNext'),
     [t('totSessions')]: t('tipSessions'), [t('totVolume')]: t('tipVolume'),
     [t('exDone')]: t('tipExDone'), [t('avgDuration')]: t('tipAvgDur'),
     [t('kcalLbl2')]: t('tipKcal'), [t('proteinS')]: t('tipProtein'),
@@ -467,13 +643,19 @@ function statTips() {
   };
 }
 
-function statCard(label, value, delta, deltaCls, icoName, icoCls) {
+/* Azione di pagina: testo su schermi larghi, tondo flottante con la sola icona sul telefono */
+const actBtn = (id, icon, label, main = false) =>
+  `<button type="button" class="btn act-btn ${main ? 'btn-primary' : ''}" id="${id}" title="${label}" aria-label="${label}">${ic(icon)}<span>${label}</span></button>`;
+
+/* "+" tondo accanto a un titolo: aggiunge in quella sezione */
+const addBtn = (attr, label) => `<button type="button" class="btn-round" ${attr} title="${label}" aria-label="${label}">${ic('plus')}</button>`;
+
+function statCard(label, value, delta, deltaCls) {
   const tip = statTips()[label];
   return `<div class="stat-card">
-    <div class="stat-top"><span class="stat-label">${label}</span><span class="stat-ico ${icoCls}">${ic(icoName)}</span></div>
+    <div class="stat-top"><span class="stat-label">${label}</span>${tip ? infoTip(tip) : ''}</div>
     <div class="stat-value">${value}</div>
     ${delta ? `<div class="stat-delta ${deltaCls}">${delta}</div>` : ''}
-    ${tip ? `<button type="button" class="info-tip" data-tip="${esc(tip)}" aria-label="Info">i</button>` : ''}
   </div>`;
 }
 
@@ -515,14 +697,14 @@ function hydrateCardTips() {
     const tip = tips[key];
     if (!tip) return;
     // sempre nell'angolo in alto a destra; il CSS fa spazio agli altri controlli
-    card.insertAdjacentHTML('beforeend', `<button type="button" class="info-tip card-corner" data-tip="${esc(tip)}" aria-label="Info">i</button>`);
+    card.insertAdjacentHTML('beforeend', infoTip(tip, 'card-corner'));
   });
 }
 
 function macroBar(name, val, goal, unit) {
   const pct = Math.min(100, Math.round(val / goal * 100));
   return `<div class="macro-row">
-    <div class="macro-head"><b>${name}</b><span>${val} / ${goal} ${unit}</span></div>
+    <div class="macro-head"><b>${name}</b><span>${nf(val)} / ${nf(goal)} ${unit}</span></div>
     <div class="progress"><div class="progress-fill ${val > goal ? 'over' : ''}" style="width:${pct}%"></div></div>
   </div>`;
 }

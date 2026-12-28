@@ -9,7 +9,7 @@
 
 'use strict';
 
-const VERSION = 'fws-v4';
+const VERSION = 'fws-v6';
 
 const ASSETS = [
   './',
@@ -53,6 +53,15 @@ self.addEventListener('activate', e => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+
+/* Tocco sull'avviso di fine recupero: riporta in primo piano l'app */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(l => (l[0] ? l[0].focus() : self.clients.openWindow('./')))
   );
 });
 

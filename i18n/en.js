@@ -23,20 +23,20 @@ window.FWS_I18N.en = {
   readiness: 'Readiness', readinessSub: 'vs 30-day baseline',
   sleepLast: 'Sleep (last night)', restorative: 'restorative (deep+REM)',
   rhrLbl: 'Resting HR', hrvLbl: 'HRV (rMSSD)', bpm: 'bpm', ms: 'ms',
-  sleep14: 'Sleep — last 14 nights', sleepQualityRef: 'Color: restorative share vs 45% reference',
+  sleep14: 'Sleep, last 14 nights', sleepQualityRef: 'Color: restorative share vs 45% reference',
   rhrHrv14: 'Resting HR & HRV', last14: 'Last 14 days',
   readinessTrend: 'Readiness trend', last30: 'Last 30 days',
   sleepH: 'Sleep (hours)', deepMin: 'Deep (min)', remMin: 'REM (min)',
   wellnessSaved: 'Wellness data saved', wellnessTitle: 'Wellness data',
   noWellness: 'No wellness data', noWellnessP: 'Add manually or import from a device (Settings → Integrations).',
-  hours: 'hours', readinessNote: 'Heuristic score from RHR, HRV and sleep vs your own baselines — read the trend, not the exact number.',
+  hours: 'hours', readinessNote: 'Heuristic score from RHR, HRV and sleep vs your own baselines, read the trend, not the exact number.',
   // Health
   healthSub: 'Heart, zones and fitness age', fitnessAge: 'Fitness age', chronoAge: 'chronological age',
   netDelta: 'net delta', estVo2: 'Estimated VO2max',
   vo2Note: 'Non-exercise estimate (Jackson 1990): directional, not clinical. ±5 ml/kg/min standard error.',
   hrZones: 'Heart-rate zones (Karvonen)', hrZonesSub: 'Estimated HRmax (Tanaka) − resting HR → heart-rate reserve',
   z1: 'Z1 Recovery', z2: 'Z2 Aerobic', z3: 'Z3 Tempo', z4: 'Z4 Threshold', z5: 'Z5 Max',
-  rhrHistory: 'Resting HR — history', hrvHistory: 'HRV — history',
+  rhrHistory: 'Resting HR, history', hrvHistory: 'HRV, history',
   faVo2: 'VO2max vs age average', faRhr: 'Resting HR', faActivity: 'Training volume',
   faNote: 'Heuristic composite: chronological age nudged by measured markers, each capped. Not a medical estimate.',
   needProfile: 'Age, height and weight (profile + measurements) are required for fitness age.',
@@ -54,8 +54,8 @@ window.FWS_I18N.en = {
   compSleep: 'Sleep duration', compQuality: 'Sleep quality', trendLbl: 'trend',
   bnavHome: 'Home', bnavMeas: 'Measures', bnavWork: 'Workout', bnavFood: 'Food', bnavProg: 'Progress',
   calSub: 'Workouts and meals per day', calToday: 'Today',
-  allMeasChart: 'All measurements', allMeasSub: '% change from first record — click the legend to show/hide series',
-  brandTag: 'Train smarter', searchPh: 'Search workouts, exercises, foods…',
+  allMeasChart: 'All measurements', allMeasSub: '% change from first record, tap the legend to show or hide series',
+  brandTag: 'Training, body, food', searchPh: 'Search workouts, exercises, foods…',
   // Auth
   aLogin: 'Sign in', aRegister: 'Sign up', aEmail: 'Email', aPw: 'Password', aPw2: 'Confirm password',
   aCreate: 'Create account', aDemo: 'Try the demo', appTagline: 'Training, measurements and nutrition',
@@ -67,11 +67,11 @@ window.FWS_I18N.en = {
   gContinue: 'Continue with Google', cloudOn: 'Cloud sync active: data available on all your devices',
   cloudErr: 'Cloud sync failed', errWeakPw: 'Password too weak (min 6 characters)',
   // Onboarding
-  obTitle: 'Welcome! Complete your profile',
+  obTitle: 'Complete your profile',
   obIntro: 'These details initialize your profile and first measurement. You can edit them later.',
   firstName: 'First name', lastName: 'Last name', age: 'Age', weightLbl: 'Weight (kg)', heightLbl: 'Height (cm)',
-  bfOpt: 'Body fat (%) — optional', obOptMeas: 'Initial body measurements (optional)', obStart: 'Get started',
-  obWelcome: 'Welcome, {0}! Profile created.',
+  bfOpt: 'Body fat (%) (optional)', obOptMeas: 'Initial body measurements (optional)', obStart: 'Get started',
+  obWelcome: 'Profile created, {0}',
   // Profile menu
   pmProfile: 'Edit profile', pmSettings: 'Settings', pmExport: 'Export data (JSON)',
   pmImport: 'Import data from file', pmLogout: 'Sign out',
@@ -150,7 +150,7 @@ window.FWS_I18N.en = {
   grams: 'Grams', per100: 'per 100 g', searchOnline: 'Search online', searching: 'Searching…',
   pieces: 'Count (pcs)', pieceApprox: '1 pc ≈ {0} g',
   noOnlineRes: 'No online results', onlineErr: 'Online search failed',
-  foodDbAdded: '"{0}" added to the food database', autoCalc: 'Values computed from grams — editable',
+  foodDbAdded: '"{0}" added to the food database', autoCalc: 'Values computed from grams, editable',
   delFoodConfirm: 'Delete this food?', foodDeleted: 'Food deleted',
   foodAdded: 'Food added', foodUpdated: 'Food updated',
   // Progress
@@ -168,7 +168,7 @@ window.FWS_I18N.en = {
   // Compare
   cmpTitle: 'Compare two dates', from: 'From', to: 'To', need2: 'At least two measurements required',
   // Notifications / search
-  notifs: 'Notifications', nStreak: '{0}-day streak: keep it up!', nProtein: 'Protein: {0}/{1} g reached',
+  notifs: 'Notifications', nStreak: 'Streak: {0} workouts in a row', nProtein: 'Protein: {0}/{1} g reached',
   nMeasure: 'Remember your weekly measurement', nPr: 'Check your new personal records',
   srWorkout: 'Workout', srExercise: 'Exercise', srFood: 'Food', noResFor: 'No results for',
   phWorkName: 'E.g. Upper A — Push', phExName: 'E.g. Bench press', phFood: 'E.g. Chicken breast',
@@ -178,7 +178,7 @@ window.FWS_I18N.en = {
   tipBf: "Body-fat percentage from the latest measurement.",
   tipStreak: "Consecutive training days (1 rest day tolerated).",
   tipWork7: "Sessions in the last 7 days vs weekly goal.",
-  tipNext: "Suggested by alternating Upper/Lower based on your last session.",
+  tipNext: "The template you haven't done for the longest time.",
   tipSessions: "Number of workouts logged in the period.",
   tipVolume: "Sum of sets × reps × kg across all exercises.",
   tipExDone: "Total exercises performed, with per-session average.",
@@ -208,7 +208,7 @@ window.FWS_I18N.en = {
   tipMuscleFreq: "Total sets per muscle group: highlights split imbalances.",
   tipWorkHist: "All sessions: share, edit or delete from the row.",
   tipNutriGoals: "Progress on the day's 4 goals; red bar = goal exceeded.",
-  tipWater: "One glass = 250 ml. Click the glasses to log.",
+  tipWater: "One glass = 250 ml. Tap the glasses to log.",
   tipSleep14: "Green = restorative share (deep+REM) ≥ 45%; amber = below threshold.",
   tipRhrHrv: "RHR (left axis) and HRV (right axis): RHR down and HRV up = good adaptation.",
   tipReadyBreak: "The components behind the readiness score, each 0–100.",
@@ -231,7 +231,7 @@ window.FWS_I18N.en = {
   nLowProt: 'Low protein yesterday: {0}/{1} g', nNothing: 'All good',
   weeklyAvg: 'weekly average beyond 60 days',
   // Exercise history / load suggestion
-  exHist: '{0} — history', bestSet: 'Top weight', est1rm: 'Est. 1RM',
+  exHist: '{0}, history', bestSet: 'Top weight', est1rm: 'Est. 1RM',
   noExData: 'No logged sessions with this exercise.',
   lastTime: 'Last: {0}×{1} @ {2} kg (RPE {3})', tryNext: '→ try {0} kg',
   tryRepeat: '→ repeat the load', tryLess: '→ drop to {0} kg',
@@ -256,7 +256,7 @@ window.FWS_I18N.en = {
   liveStart: 'Start session', liveResume: 'Resume session', liveTitle: 'Live session',
   liveElapsed: 'Elapsed', liveRestLbl: 'Rest', liveFinish: 'Finish',
   liveEmpty: 'Empty session', liveFromTpl: 'From template', liveDone: 'Session saved: {0} min',
-  livePr: 'New PR: {0}!', liveDiscard: 'Discard', liveNoSets: 'No sets completed',
+  livePr: 'New record: {0}', liveDiscard: 'Discard', liveNoSets: 'No sets completed',
   liveSetOf: 'set {0}/{1}',
   newTpl: 'New template',
   exHistCard: 'Exercise history', exHistSub: 'Top weight and estimated 1RM per session',
@@ -276,7 +276,7 @@ window.FWS_I18N.en = {
   tipRepRange: 'Which rep range your sets fall into: strength, hypertrophy or endurance. Useful to check your training matches your goal.',
   // Training monotony
   monoTitle: 'Training monotony', monoSub: 'Weekly volume mean / standard deviation (Foster method)',
-  monoLow: 'low — good variation', monoMod: 'moderate', monoHigh: 'high — little variation',
+  monoLow: 'low, good variation', monoMod: 'moderate', monoHigh: 'high, little variation',
   monoNeed: 'Needs at least 4 weeks with logged workouts to compute monotony.',
   tipMonotony: 'Mean of weekly volumes divided by their standard deviation. High values indicate overly repetitive loading, linked to higher risk in sports-science literature.',
   // Protein per kg / adherence streak
@@ -296,4 +296,29 @@ window.FWS_I18N.en = {
   // Weight pace
   weightPace: 'Weight change pace', wpStable: 'stable', wpModerate: 'healthy pace', wpFast: 'too fast',
   tipWeightPace: 'Weight % change per week (last 4 weeks). 0.15–1%/week is generally considered a sustainable pace.',
+  // Navigation and modals
+  bnavMore: 'More', moreActions: 'More actions', infoLbl: 'Explanation', prevPage: 'Previous page', nextPage: 'Next page',
+  unsavedQ: 'Leave without saving your changes?', discardChanges: 'Leave without saving', goBack: 'Go back',
+  themeToDark: 'Dark theme', themeToLight: 'Light theme',
+  // Home
+  dashWeek: '{0} of {1} workouts in the last 7 days', nextNever: 'never done', nextLast: 'last done {0}',
+  nextNoTpl: 'No saved templates', nextNoTplP: 'Start an empty session and add exercises as you train.',
+  perWeek: '% / week',
+  // Training
+  tabSessions: 'Sessions', tabStats: 'Stats', tabExercises: 'Exercises', logWorkout: 'Log', logTitle: 'Log workout',
+  shortDur: 'Minutes', typeLbl: 'Type', noExYet: 'No exercises. Add the first one.',
+  weightS: 'Weight', restS: 'Rest', secS: 'Seconds', rpeLbl: 'Effort (RPE)', muscleS: 'Muscle',
+  removeEx: 'Remove', changeEx: 'Change exercise', pickEx: 'Choose exercise', recentEx: 'Recent',
+  createEx: 'Create "{0}"', createExSub: 'New personal exercise', lastShort: 'Last: {0}×{1} at {2} kg, RPE {3}', lastBw: 'Last: {0}×{1}, RPE {2}',
+  useKg: 'Use {0} kg', tplFromHere: 'Edit template', delTplQ: 'Delete the template "{0}"?',
+  // Session
+  addMeasure: 'New measurement', addMealBtn: 'Add meal', tplManage: 'Manage templates',
+  alarmLbl: 'Vibrate with the screen off', alarmOn: 'Turn on', alarmDenied: 'Notifications are blocked: allow them in the browser settings',
+  liveSetNow: 'Set {0} of {1}', liveExDone: 'Exercise completed', liveSetBtn: 'Set done', liveNextEx: 'Next exercise', liveSaveBtn: 'Finish and save',
+  liveUndo: 'Undo set', liveSkip: 'Skip', liveQueue: 'Exercises', liveSetsPlan: 'Planned sets', liveMin: 'Minimize', liveOver: 'Rest over',
+  liveDiscardQ: 'Discard the session? Logged sets will be lost.', liveDiscardBtn: 'Discard session', liveRunning: 'Session in progress', liveOpen: 'Open',
+  liveFinishQ: '{0} sets are still missing. Finish and save?', liveNoEx: 'Add the first exercise to get started.',
+  perSide: 'Per side: {0}', barOnly: 'Empty bar', barNote: '20 kg bar', barMissing: '{0} kg short with common plates',
+  // Nutrition
+  dayEaten: 'of {0} kcal', kcalLeft: '{0} kcal remaining', kcalOver: '{0} kcal over', prevDay: 'Previous day', nextDay: 'Next day',
 };

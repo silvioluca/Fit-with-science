@@ -282,6 +282,25 @@ ok('share: durata in secondi per il plank', shareTxt.includes('3×60s'));
   ok('weightPaceClass: classificato fast oltre 1%/settimana', wp.level === 'fast');
 }
 
+/* ---------- dischi per lato / bilanciere / prossimo modello ---------- */
+{
+  eq('platesPerSide: 82,5 kg', Stats.platesPerSide(82.5), { plates: [25, 5, 1.25], missing: 0 });
+  eq('platesPerSide: dischi ripetuti', Stats.platesPerSide(140).plates, [25, 25, 10]);
+  eq('platesPerSide: solo bilanciere', Stats.platesPerSide(20), { plates: [], missing: 0 });
+  eq('platesPerSide: sotto il peso del bilanciere → null', Stats.platesPerSide(15), null);
+  eq('platesPerSide: resto non componibile', Stats.platesPerSide(61), { plates: [20], missing: 1 });
+  ok('isBarbell: panca bilanciere, squat, stacco', ['Panca piana bilanciere', 'Front squat', 'Stacco da terra'].every(n => Stats.isBarbell(n)));
+  ok('isBarbell: no manubri, macchine, EZ', !['Panca piana manubri', 'Hack squat', 'French press EZ', 'Leg press', 'Goblet squat'].some(n => Stats.isBarbell(n)));
+
+  Store.data.templates = [{ id: 'a', name: 'A', exercises: [] }, { id: 'b', name: 'B', exercises: [] }, { id: 'c', name: 'C', exercises: [] }];
+  Store.data.workouts = [{ id: '1', date: '2026-07-01', name: 'A', exercises: [] }, { id: '2', date: '2026-07-03', name: 'b', exercises: [] }];
+  eq('nextTemplate: mai svolto prima di tutti', Stats.nextTemplate().tpl.id, 'c');
+  Store.data.workouts.push({ id: '3', date: '2026-07-05', name: 'C', exercises: [] });
+  eq('nextTemplate: poi il più vecchio', Stats.nextTemplate().tpl.id, 'a');
+  Store.data.templates = [];
+  eq('nextTemplate: nessun modello → null', Stats.nextTemplate(), null);
+}
+
 /* ---------- esito ---------- */
 console.log(`\n${pass} passati, ${fail} falliti`);
 process.exit(fail ? 1 : 0);

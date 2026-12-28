@@ -95,11 +95,11 @@ const Wellness = {
     return {
       hrmax, rhr,
       bands: [
-        { key: 'z1', from: at(.50), to: at(.60), color: '#2563eb' },
-        { key: 'z2', from: at(.60), to: at(.70), color: '#10b981' },
-        { key: 'z3', from: at(.70), to: at(.80), color: '#f59e0b' },
-        { key: 'z4', from: at(.80), to: at(.90), color: '#f97316' },
-        { key: 'z5', from: at(.90), to: hrmax, color: '#ef4444' },
+        { key: 'z1', from: at(.50), to: at(.60), color: '#7fa3b8' },
+        { key: 'z2', from: at(.60), to: at(.70), color: '#3f8f86' },
+        { key: 'z3', from: at(.70), to: at(.80), color: '#c99a2e' },
+        { key: 'z4', from: at(.80), to: at(.90), color: '#c96f2e' },
+        { key: 'z5', from: at(.90), to: hrmax, color: '#b8322a' },
       ],
     };
   },
@@ -138,7 +138,7 @@ const Wellness = {
     const dAct = cap(-(minWeek - 90) / 60, 2);
 
     const deltas = [
-      { key: 'faVo2', value: round1(dVo2), detail: `${vo2} vs ~${round1(avgVo2)} ml/kg/min` },
+      { key: 'faVo2', value: round1(dVo2), detail: `${nf(vo2)} vs ~${nf(round1(avgVo2))} ml/kg/min` },
       { key: 'faRhr', value: round1(dRhr), detail: rhr != null ? `${rhr} ${t('bpm')} vs 60` : '—' },
       { key: 'faActivity', value: round1(dAct), detail: `${Math.round(minWeek)} min/sett` },
     ];
@@ -249,18 +249,18 @@ function wellnessImportDialog() {
     title: t('importWellness'),
     body: `
       <div class="list-row">
-        <div class="list-ico ico-blue">${ic('activity')}</div>
+        <div class="list-ico">${ic('activity')}</div>
         <div class="list-main"><b>Fitbit</b><span>${t('intFitbit')}</span></div>
-        <button class="btn btn-sm btn-fixed ${Fitbit.connected() ? '' : 'btn-blue'}" id="wiFb" style="margin-left:auto">${Fitbit.connected() ? t('syncBtn') : t('connectBtn')}</button>
+        <button class="btn btn-sm btn-fixed " id="wiFb" style="margin-left:auto">${Fitbit.connected() ? t('syncBtn') : t('connectBtn')}</button>
       </div>
       <div class="list-row">
-        <div class="list-ico ico-emerald">${ic('upload')}</div>
+        <div class="list-ico">${ic('upload')}</div>
         <div class="list-main"><b>Zepp / Amazfit · CSV</b><span>${t('intZepp')}</span></div>
         <button class="btn btn-sm btn-fixed" id="wiZepp" style="margin-left:auto">${t('impBtn')}</button>
         <input type="file" id="wiZeppFile" accept=".csv,text/csv" hidden>
       </div>
       <div class="list-row">
-        <div class="list-ico ico-purple">${ic('upload')}</div>
+        <div class="list-ico">${ic('upload')}</div>
         <div class="list-main"><b>Health Connect · .db</b><span>${t('intHc')}</span></div>
         <button class="btn btn-sm btn-fixed" id="wiHc" style="margin-left:auto">${t('impBtn')}</button>
         <input type="file" id="wiHcFile" accept=".db,application/octet-stream,application/x-sqlite3" hidden>

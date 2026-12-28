@@ -2,8 +2,8 @@
 <html lang="it" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#10b981">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f3f3f2">
   <meta name="description" content="Fit with Science — gestione allenamento, composizione corporea e alimentazione">
   <title>Fit with Science</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -31,7 +31,7 @@
       <div class="brand-logo"><img src="assets/icon-192.png" alt=""></div>
       <div class="brand-text">
         <span class="brand-name">Fit with Science</span>
-        <span class="brand-tag">Train smarter</span>
+        <span class="brand-tag">Allenamento, corpo, cibo</span>
       </div>
     </div>
 
@@ -112,11 +112,15 @@
     <a href="#misure" class="bnav-item bnav-extra" data-page="misure"><span data-ic="ruler"></span>Misure</a>
     <a href="#calendario" class="bnav-item bnav-extra" data-page="calendario"><span data-ic="calendar"></span>Agenda</a>
     <a href="#progressi" class="bnav-item bnav-extra" data-page="progressi"><span data-ic="trending"></span>Progressi</a>
+    <button type="button" class="bnav-item bnav-more" id="bnavMore"><span data-ic="dots"></span>Altro</button>
   </nav>
+
+  <!-- Sessione live ridotta -->
+  <button type="button" class="live-bar" id="liveBar"><span class="grow"></span><span class="go" data-ic="chevU"></span></button>
 
   <!-- ===================== MODAL / TOAST ROOTS ===================== -->
   <div class="modal-root" id="modalRoot"></div>
-  <div class="toast-root" id="toastRoot"></div>
+  <div class="toast-root" id="toastRoot" aria-live="polite"></div>
 
   <input type="file" id="importFile" accept="application/json" hidden>
 

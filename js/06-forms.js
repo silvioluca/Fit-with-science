@@ -11,7 +11,7 @@ function measurementForm(existing = null) {
   const body = `<div class="form-grid">
     <div class="field full"><label>${t('date')} *</label><input type="date" id="fmDate" data-req value="${existing ? existing.date : todayISO()}" max="${todayISO()}"><div class="err-msg">${t('required')}</div></div>
     ${M_FIELDS.map(f => `<div class="field"><label>${fl(f)} (${f.unit})${f.key === 'weight' ? ' *' : ''}</label>
-      <input type="number" step="0.1" min="0" id="fm_${f.key}" ${f.key === 'weight' ? 'data-req data-pos' : ''} value="${m[f.key] ?? ''}" placeholder="0.0"><div class="err-msg">${t('invalidVal')}</div></div>`).join('')}
+      <input type="number" step="0.1" min="0" id="fm_${f.key}" ${f.key === 'weight' ? 'data-req data-pos' : ''} value="${m[f.key] ?? ''}" placeholder="0"><div class="err-msg">${t('invalidVal')}</div></div>`).join('')}
   </div>`;
 
   Modal.open({
@@ -47,9 +47,6 @@ const gDisp = k => {
   return g ? g.en : k;
 };
 
-/* Gruppi principali sempre visibili; gli altri compaiono con "Altri…" */
-const MAIN_GROUP_KEYS = ['Petto', 'Dorso', 'Spalle', 'Bicipiti', 'Tricipiti', 'Gambe', 'Core'];
-
 /* Database esercizi: statico (exercises-db.js) + personalizzati dell'utente */
 function allExercises() { return [...(window.FWS_EXERCISES || []), ...(Store.data.customExercises || [])]; }
 function findExercise(name) {
@@ -57,228 +54,264 @@ function findExercise(name) {
   return allExercises().find(x => x.name.toLowerCase() === q) || null;
 }
 
-/* Seleziona la pill del gruppo nel blocco (espande i secondari se serve) */
-function setBlockGroup(bl, groupKey) {
-  $('[data-f="group"]', bl).value = groupKey;
-  const extra = $('.gpill-extra', bl);
-  const target = $$('.gpill', bl).find(p => p.dataset.g === groupKey);
-  if (target && extra.contains(target)) { extra.hidden = false; $('.gpill-more', bl).classList.add('active'); }
-  $$('.gpill', bl).forEach(p => { if (!p.classList.contains('gpill-more')) p.classList.toggle('active', p === target); });
+/* ---------------------------------------------------------------------
+   Mattoni condivisi da registrazione, modelli e sessione live
+   --------------------------------------------------------------------- */
+const WORK_TYPES = ['Upper Body', 'Lower Body', 'Full Body', 'Push', 'Pull', 'Legs', 'Altro'];
+const typeOptions = sel => WORK_TYPES.map(g => `<option ${sel === g ? 'selected' : ''}>${g}</option>`).join('');
+
+/* Esercizio nuovo: parte dai valori dell'ultima volta, se c'è */
+function newExercise(name, group = null) {
+  const known = findExercise(name), perf = Stats.lastExercisePerf(name);
+  return {
+    id: uid(), name: known?.name || name.trim(), group: group || known?.group || perf?.group || 'Altro',
+    mode: perf?.mode === 'time' ? 'time' : 'reps', sets: perf?.sets || 3, reps: perf?.reps || 10,
+    weight: perf?.weight || 0, rest: perf?.rest ?? 90, rpe: perf?.rpe || 8, notes: '',
+  };
 }
 
-/* Campo numerico con stepper −/＋ */
-function stepperHTML(f, val, step, { min = 0, max = null, req = false } = {}) {
-  return `<div class="stepper" data-min="${min}" ${max != null ? `data-max="${max}"` : ''}>
-    <button type="button" class="st-btn" data-step="${-step}">−</button>
-    <input type="number" min="${min}" class="exf" data-f="${f}" ${req ? 'data-req data-pos' : ''} value="${val}">
-    <button type="button" class="st-btn" data-step="${step}">＋</button>
-  </div>`;
-}
-
-function exerciseBlockHTML(e = {}) {
-  const id = e.id || uid();
-  const mode = e.mode === 'time' ? 'time' : 'reps';
-  // Nuovo esercizio: nessun gruppo preselezionato (altrimenti il default "Altro",
-  // che è tra i secondari, aprirebbe sempre la lista estesa)
-  const group = e.group ? (MUSCLE_GROUPS.some(g => g.k === e.group) ? e.group : 'Altro') : '';
-  const mains = MUSCLE_GROUPS.filter(g => MAIN_GROUP_KEYS.includes(g.k));
-  const extras = MUSCLE_GROUPS.filter(g => !MAIN_GROUP_KEYS.includes(g.k));
-  const extraOpen = extras.some(g => g.k === group); // gruppo salvato tra i secondari → mostra espanso
-  const pill = g => `<button type="button" class="gpill ${group === g.k ? 'active' : ''}" data-g="${g.k}">${gLabel(g)}</button>`;
-
-  return `<div class="ex-block" data-exid="${id}" data-notes="${esc(e.notes || '')}">
-    <div class="ex-row-top">
-      <div class="field fs-wrap"><input class="exf ex-name" data-f="name" data-req value="${esc(e.name || '')}" placeholder="${t('phExName')} *" autocomplete="off">
-        <div class="fs-list ex-suggest"></div></div>
-      <div class="mode-toggle">
-        <button type="button" class="mchip ${mode === 'reps' ? 'active' : ''}" data-mode="reps">${t('modeReps')}</button>
-        <button type="button" class="mchip ${mode === 'time' ? 'active' : ''}" data-mode="time">${t('modeTime')}</button>
-      </div>
-      <button type="button" class="btn-icon danger ex-del" title="${t('del')}">${ic('trash')}</button>
-    </div>
-    <div class="gpill-row">
-      ${mains.map(pill).join('')}
-      <button type="button" class="gpill gpill-more ${extraOpen ? 'active' : ''}">${t('moreGroups')}</button>
-      <span class="gpill-extra" ${extraOpen ? '' : 'hidden'}>${extras.map(pill).join('')}</span>
-    </div>
-    <div class="ex-hint" style="font-size:11.5px;color:var(--text-soft);margin:-2px 0 8px"></div>
-    <div class="ex-grid">
-      <div class="field"><label>${t('sets')} *</label>${stepperHTML('sets', e.sets ?? 3, 1, { min: 1, req: true })}</div>
-      <div class="field"><label class="reps-label">${mode === 'time' ? t('durationS') : t('reps')} *</label>
-        ${stepperHTML('reps', e.reps ?? (mode === 'time' ? 60 : 10), mode === 'time' ? 15 : 1, { min: 1, req: true })}</div>
-      <div class="field"><label>${t('weightKg')}</label>${stepperHTML('weight', e.weight ?? 0, 2.5)}</div>
-      <div class="field"><label>${t('rest')}</label>${stepperHTML('rest', e.rest ?? 90, 15)}</div>
-      <div class="field"><label>RPE</label>${stepperHTML('rpe', e.rpe ?? 8, 1, { min: 1, max: 10 })}</div>
-    </div>
-    <input type="hidden" data-f="group" value="${esc(group)}">
-    <input type="hidden" data-f="mode" value="${mode}">
-  </div>`;
-}
-
-/* Binding condiviso dei blocchi esercizio: autocomplete, pill, stepper,
-   toggle rip/durata, suggerimento carico. Usato da workoutForm e templateForm. */
-function bindExerciseBlocks(root) {
-      $$('.ex-del', root).forEach(b => b.onclick = () => {
-        if ($$('.ex-block', root).length === 1) { Toast.show(t('minOneEx'), 'error'); return; }
-        b.closest('.ex-block').remove();
-      });
-      // Toggle Ripetizioni/Durata (es. plank): cambia label e passo dello stepper
-      $$('.mchip', root).forEach(b => b.onclick = () => {
-        const bl = b.closest('.ex-block');
-        const time = b.dataset.mode === 'time';
-        $$('.mchip', bl).forEach(x => x.classList.toggle('active', x === b));
-        $('[data-f="mode"]', bl).value = b.dataset.mode;
-        $('.reps-label', bl).innerHTML = (time ? t('durationS') : t('reps')) + ' *';
-        const repsStepper = $('[data-f="reps"]', bl).closest('.stepper');
-        $$('.st-btn', repsStepper).forEach(sb => { sb.dataset.step = (Number(sb.dataset.step) < 0 ? -1 : 1) * (time ? 15 : 1); });
-      });
-      // Pill gruppo muscolare (selezione singola; "Altri…" espande i secondari)
-      $$('.gpill', root).forEach(b => b.onclick = () => {
-        const bl = b.closest('.ex-block');
-        if (b.classList.contains('gpill-more')) {
-          const extra = $('.gpill-extra', bl);
-          extra.hidden = !extra.hidden; // toggle: il pulsante resta visibile
-          b.classList.toggle('active', !extra.hidden);
-          return;
-        }
-        $$('.gpill', bl).forEach(x => x.classList.toggle('active', x === b && !x.classList.contains('gpill-more')));
-        $('[data-f="group"]', bl).value = b.dataset.g;
-      });
-      // Suggerimento carico: ultima esecuzione + doppia progressione
-      const updateHint = bl => {
-        const el = $('.ex-hint', bl);
-        if (!el) return;
-        const name = $('[data-f="name"]', bl).value.trim();
-        const perf = name ? Stats.lastExercisePerf(name) : null;
-        if (!perf) { el.textContent = ''; return; }
-        const sug = Stats.suggestNextLoad(perf);
-        let txt = t('lastTime', perf.sets, perf.reps + (perf.mode === 'time' ? 's' : ''), perf.weight, perf.rpe);
-        if (sug) txt += ' ' + (sug.kind === 'more' ? t('tryNext', sug.weight) : sug.kind === 'repeat' ? t('tryRepeat') : t('tryLess', sug.weight));
-        el.textContent = txt;
-      };
-      $$('.ex-block', root).forEach(updateHint);
-
-      // Autocomplete nome esercizio (DB locale + personalizzati)
-      $$('.ex-name', root).forEach(inp => {
-        const bl = inp.closest('.ex-block');
-        const list = $('.ex-suggest', bl);
-        inp.addEventListener('change', () => updateHint(bl));
-        inp.oninput = () => {
-          const q = inp.value.trim().toLowerCase();
-          if (q.length < 2) { list.classList.remove('open'); return; }
-          const matches = allExercises().filter(x => x.name.toLowerCase().includes(q)).slice(0, 8);
-          if (!matches.length) { list.classList.remove('open'); return; }
-          list.innerHTML = matches.map((x, i) =>
-            `<button type="button" class="fs-item" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.group)}</small></button>`).join('');
-          list.classList.add('open');
-          $$('.fs-item', list).forEach(b => b.onclick = () => {
-            const x = matches[Number(b.dataset.i)];
-            inp.value = x.name;
-            setBlockGroup(bl, x.group); // compila anche la pill del gruppo
-            list.classList.remove('open');
-            updateHint(bl);
-          });
-        };
-        inp.onblur = () => setTimeout(() => list.classList.remove('open'), 200); // lascia il tempo al click
-      });
-      // Stepper generico −/＋ con clamp min/max
-      $$('.st-btn', root).forEach(b => b.onclick = () => {
-        const wrap = b.closest('.stepper');
-        const inp = $('input', wrap);
-        const min = Number(wrap.dataset.min || 0);
-        const max = wrap.dataset.max !== undefined ? Number(wrap.dataset.max) : Infinity;
-        inp.value = Math.min(max, Math.max(min, round1((Number(inp.value) || 0) + Number(b.dataset.step))));
-      });
-}
-
-/* Raccolta esercizi dai blocchi presenti nel form */
-function collectExercises(root) {
-  return $$('.ex-block', root).map(bl => {
-    const get = f => $(`[data-f="${f}"]`, bl).value;
-    return {
-      id: bl.dataset.exid, name: get('name').trim(),
-      group: get('group') || 'Altro', mode: get('mode') === 'time' ? 'time' : 'reps',
-      sets: Number(get('sets')), reps: Number(get('reps')),
-      weight: Number(get('weight')) || 0, rest: Number(get('rest')) || 0,
-      rpe: Number(get('rpe')), notes: bl.dataset.notes || '',
-    };
+/* Esercizi non presenti in DB → aggiunti automaticamente ai personalizzati */
+function learnExercises(exs) {
+  exs.forEach(e => {
+    if (e.name && !findExercise(e.name)) Store.data.customExercises.push({ name: e.name, group: e.group || 'Altro' });
   });
 }
 
-function workoutForm(existing = null, fromTemplate = null) {
-  const w = existing || fromTemplate || { name: '', group: '', duration: 60, notes: '', exercises: [{}] };
-  const body = `
-    <div class="form-grid">
-      <div class="field full"><label>${t('workName')} *</label><input id="fwName" data-req value="${esc(w.name)}" placeholder="${t('phWorkName')}"><div class="err-msg">${t('required')}</div></div>
-      <div class="field"><label>${t('date')} *</label><input type="date" id="fwDate" data-req value="${existing?.date || fromTemplate?.date || todayISO()}" max="${todayISO()}"><div class="err-msg">${t('required')}</div></div>
-      <div class="field"><label>${t('muscleGroup')}</label>
-        <select id="fwGroup">${['Upper Body', 'Lower Body', 'Full Body', 'Push', 'Pull', 'Legs', 'Altro'].map(g => `<option ${w.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
-      <div class="field"><label>${t('durationMin')}</label><input type="number" min="0" id="fwDur" value="${w.duration}"></div>
+const exSummary = e => `${e.sets} × ${e.reps}${e.mode === 'time' ? ' s' : ''}${e.weight ? ` · ${nf(e.weight)} kg` : ''}`;
+
+/* "Ultima: 4×6 a 82,5 kg, RPE 8" + pulsante col carico suggerito */
+function lastHintHTML(name, currentWeight) {
+  const perf = Stats.lastExercisePerf(name);
+  if (!perf) return '';
+  const reps = perf.reps + (perf.mode === 'time' ? ' s' : '');
+  const sug = Stats.suggestNextLoad(perf);
+  return `<div class="last-hint"><span>${perf.weight ? t('lastShort', perf.sets, reps, nf(perf.weight), perf.rpe) : t('lastBw', perf.sets, reps, perf.rpe)}</span>
+    ${sug && sug.weight !== currentWeight ? `<button type="button" data-usekg="${sug.weight}">${t('useKg', nf(sug.weight))}</button>` : ''}</div>`;
+}
+
+/* Campo numerico −/＋. `big` = versione della sessione live, con unità */
+function stepperHTML(f, val, step, label, { min = 0, max = null, big = false, unit = '' } = {}) {
+  const inp = `<input type="number" inputmode="decimal" step="any" min="${min}" data-f="${f}" value="${val}" aria-label="${label}">`;
+  return `<div class="${big ? 'big-step' : 'stepper'}" data-step="${step}" data-min="${min}" ${max != null ? `data-max="${max}"` : ''}>
+    <button type="button" data-d="-1" aria-label="${label}: −${step}">${ic('minus')}</button>
+    ${big ? `<label>${inp}<span>${unit}</span></label>` : inp}
+    <button type="button" data-d="1" aria-label="${label}: +${step}">${ic('plus')}</button>
+  </div>`;
+}
+
+/* Tocco = un passo, pressione prolungata = scorre. onChange(campo, valore) */
+function bindSteppers(root, onChange) {
+  $$('.stepper, .big-step', root).forEach(wrap => {
+    const inp = $('input', wrap);
+    const min = Number(wrap.dataset.min), step = Number(wrap.dataset.step);
+    const max = wrap.dataset.max !== undefined ? Number(wrap.dataset.max) : Infinity;
+    const clamp = v => Math.min(max, Math.max(min, Math.round(v * 100) / 100));
+    const bump = d => { inp.value = clamp((Number(inp.value) || 0) + d * step); onChange(inp.dataset.f, Number(inp.value)); };
+    $$('[data-d]', wrap).forEach(b => {
+      const d = Number(b.dataset.d);
+      let wait = null, rep = null, held = false;
+      const stop = () => { clearTimeout(wait); clearInterval(rep); };
+      b.onpointerdown = () => {
+        held = false; stop();
+        wait = setTimeout(() => { held = true; rep = setInterval(() => { if (b.isConnected) bump(d); else stop(); }, 90); }, 400);
+      };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+      b.oncontextmenu = e => e.preventDefault();
+      b.onclick = () => { if (!held) bump(d); held = false; };
+    });
+    inp.onfocus = () => inp.select();
+    inp.oninput = () => { if (inp.value !== '') onChange(inp.dataset.f, clamp(Number(inp.value))); };
+    inp.onblur = () => { inp.value = clamp(Number(inp.value) || 0); onChange(inp.dataset.f, Number(inp.value)); };
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+  });
+}
+
+/* Scelta esercizio: pannello che copre la modale aperta. Recenti in cima,
+   ricerca, filtro per muscolo; un nome sconosciuto si può creare al volo. */
+function exercisePicker(onPick) {
+  const box = $('#modalRoot .modal');
+  const el = document.createElement('div');
+  el.className = 'picker';
+  el.innerHTML = `
+    <div class="picker-head">
+      <button type="button" class="icon-btn" data-back aria-label="${t('goBack')}">${ic('chevL')}</button>
+      <input type="search" enterkeyhint="search" placeholder="${t('pickEx')}" aria-label="${t('pickEx')}" autocomplete="off">
     </div>
-    <div style="margin:16px 0 10px;font-weight:700;font-size:14px">${t('exsCol')}</div>
-    <div id="exList">${w.exercises.map(e => exerciseBlockHTML(e)).join('')}</div>
-    <button class="btn btn-sm" id="addEx">${ic('plus')} ${t('addExercise')}</button>`;
+    <div class="picker-groups"><button type="button" class="chip active" data-g="">${t('all')}</button>${MUSCLE_GROUPS.map(g => `<button type="button" class="chip" data-g="${g.k}">${gLabel(g)}</button>`).join('')}</div>
+    <div class="picker-list"></div>`;
+  box.appendChild(el);
+  const inp = $('input', el), list = $('.picker-list', el);
+  let group = '';
+
+  const last = new Map(); // nome → ultima esecuzione, dal più recente
+  Stats.sortedWorkouts().forEach(w => w.exercises.forEach(e => { const k = e.name.toLowerCase(); if (!last.has(k)) last.set(k, e); }));
+
+  const close = () => { el.remove(); Modal.layer = null; };
+  const pick = (name, g) => { close(); onPick(newExercise(name, g)); };
+  const row = x => {
+    const p = last.get(x.name.toLowerCase());
+    return `<button type="button" class="act-row" data-name="${esc(x.name)}"><span><b>${esc(x.name)}</b><small>${esc(gDisp(x.group))}${p ? ' · ' + exSummary(p) : ''}</small></span>${ic('plus')}</button>`;
+  };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const all = allExercises().filter(x => (!group || x.group === group) && (!q || x.name.toLowerCase().includes(q)));
+    const recent = q ? [] : [...last.keys()].map(k => all.find(x => x.name.toLowerCase() === k)).filter(Boolean).slice(0, 8);
+    const rest = all.filter(x => !recent.includes(x));
+    const canCreate = q && !findExercise(q);
+    list.innerHTML = recent.map(row).join('') + rest.map(row).join('')
+      + (canCreate ? `<button type="button" class="act-row" data-new><span><b>${esc(t('createEx', inp.value.trim()))}</b><small>${t('createExSub')}</small></span>${ic('plus')}</button>` : '');
+    list.scrollTop = 0;
+    $$('[data-name]', list).forEach(b => b.onclick = () => pick(b.dataset.name));
+    const nw = $('[data-new]', list);
+    if (nw) nw.onclick = () => pick(inp.value, group || 'Altro');
+  };
+  $$('[data-g]', el).forEach(b => b.onclick = () => {
+    group = b.dataset.g;
+    $$('[data-g]', el).forEach(x => x.classList.toggle('active', x === b));
+    draw();
+  });
+  inp.oninput = draw;
+  $('[data-back]', el).onclick = close;
+  Modal.layer = close;
+  draw();
+  if (matchMedia('(hover: hover)').matches) inp.focus(); // sul telefono la tastiera coprirebbe i recenti
+}
+
+/* Elenco esercizi a fisarmonica: una riga per esercizio, un solo editor aperto */
+const exListHTML = () => `
+  <h4 class="sec-title">${t('exsCol')}</h4>
+  <div class="ex-list" id="exList"></div>
+  <p class="empty-line" id="exNone">${t('noExYet')}</p>
+  <button type="button" class="btn btn-block" id="addEx">${t('addExercise')}</button>`;
+
+function exerciseEditor(root, exs) {
+  const mount = $('#exList', root);
+  let open = -1;
+
+  const editHTML = e => {
+    const time = e.mode === 'time';
+    const groups = MUSCLE_GROUPS.some(g => g.k === e.group) ? MUSCLE_GROUPS : [...MUSCLE_GROUPS, { k: e.group, en: e.group }];
+    return `<div class="ex-edit">
+      ${lastHintHTML(e.name, e.weight)}
+      <div class="ex-line"><span class="lbl">${t('sets')}</span>${stepperHTML('sets', e.sets, 1, t('sets'), { min: 1 })}</div>
+      <div class="ex-line"><div class="seg">
+        <button type="button" data-mode="reps" class="${time ? '' : 'active'}">${t('modeReps')}</button>
+        <button type="button" data-mode="time" class="${time ? 'active' : ''}">${t('secS')}</button></div>
+        ${stepperHTML('reps', e.reps, time ? 5 : 1, time ? t('secS') : t('reps'), { min: 1 })}</div>
+      <div class="ex-line"><span class="lbl">${t('weightKg')}</span>${stepperHTML('weight', e.weight, 2.5, t('weightKg'))}</div>
+      <div class="ex-line"><span class="lbl">${t('rest')}</span>${stepperHTML('rest', e.rest, 15, t('rest'))}</div>
+      <div class="ex-line"><span class="lbl">${t('rpeLbl')}</span>${stepperHTML('rpe', e.rpe, 1, t('rpeLbl'), { min: 1, max: 10 })}</div>
+      <div class="ex-line"><label for="exGroup">${t('muscleS')}</label><select id="exGroup">${groups.map(g => `<option value="${esc(g.k)}" ${g.k === e.group ? 'selected' : ''}>${esc(gLabel(g))}</option>`).join('')}</select></div>
+      <div class="ex-foot">
+        <button type="button" class="btn btn-ghost" data-change>${t('changeEx')}</button>
+        <button type="button" class="btn-icon danger" data-rm title="${t('removeEx')}" aria-label="${t('removeEx')}">${ic('trash')}</button>
+      </div>
+    </div>`;
+  };
+
+  const draw = () => {
+    mount.innerHTML = exs.map((e, i) => `<div class="ex-item ${i === open ? 'open' : ''}">
+      <button type="button" class="ex-sum" data-i="${i}" aria-expanded="${i === open}"><span><b>${esc(e.name)}</b><small>${exSummary(e)}</small></span>${ic('chevD')}</button>
+      ${i === open ? editHTML(e) : ''}</div>`).join('');
+    $('#exNone', root).hidden = exs.length > 0;
+
+    $$('.ex-sum', mount).forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.i);
+      open = open === i ? -1 : i;
+      draw();
+      if (open >= 0) $('.ex-item.open', mount).scrollIntoView({ block: 'nearest' });
+    });
+    const e = exs[open];
+    if (!e) return;
+    const ed = $('.ex-edit', mount);
+    bindSteppers(ed, (f, v) => { e[f] = v; $('.ex-item.open small', mount).textContent = exSummary(e); });
+    $$('[data-mode]', ed).forEach(b => b.onclick = () => {
+      if (e.mode === b.dataset.mode) return;
+      e.mode = b.dataset.mode;
+      e.reps = e.mode === 'time' ? 60 : 10;
+      draw();
+    });
+    $('#exGroup', ed).onchange = ev => { e.group = ev.target.value; };
+    const use = $('[data-usekg]', ed);
+    if (use) use.onclick = () => { e.weight = Number(use.dataset.usekg); draw(); };
+    $('[data-rm]', ed).onclick = () => { exs.splice(open, 1); open = -1; draw(); };
+    $('[data-change]', ed).onclick = () => exercisePicker(x => { exs[open] = { ...x, id: e.id }; draw(); });
+  };
+
+  $('#addEx', root).onclick = () => exercisePicker(x => {
+    exs.push(x);
+    open = exs.length - 1;
+    draw();
+    $('.ex-item.open', mount).scrollIntoView({ block: 'start' });
+  });
+  draw();
+}
+
+/* Registrazione / modifica di un allenamento già svolto */
+function workoutForm(existing = null, fromTemplate = null) {
+  const w = existing || fromTemplate || { name: '', group: '', duration: 60, exercises: [] };
+  // copia di lavoro: chi arriva dall'esploratore porta solo nome e gruppo
+  const exs = w.exercises.filter(e => e.name).map(e => e.sets ? { ...e, id: e.id || uid(), mode: e.mode === 'time' ? 'time' : 'reps' } : newExercise(e.name, e.group));
+  let read = null, start = '';
 
   Modal.open({
-    title: existing ? t('editWork') : t('newWork'), body, wide: true,
-    footer: `${existing ? `<button class="btn" id="fwDup">${ic('copy')} ${t('duplicate')}</button><button class="btn" id="fwTpl">${ic('clipboard')} ${t('saveTemplate')}</button>` : ''}
-      <button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="fwSave">${t('save')}</button>`,
+    title: existing ? t('editWork') : t('logTitle'), full: true,
+    guard: () => JSON.stringify(read()) !== start,
+    body: `
+      <div class="field"><label for="fwName">${t('workName')}</label><input id="fwName" value="${esc(w.name)}" placeholder="${t('phWorkName')}" autocomplete="off" enterkeyhint="done"></div>
+      <div class="wk-meta">
+        <div class="field"><label for="fwDate">${t('date')}</label><input type="date" id="fwDate" data-req value="${w.date || todayISO()}" max="${todayISO()}"></div>
+        <div class="field"><label for="fwDur">${t('shortDur')}</label><input type="number" inputmode="numeric" min="0" id="fwDur" value="${w.duration}"></div>
+        <div class="field"><label for="fwGroup">${t('typeLbl')}</label><select id="fwGroup">${typeOptions(w.group)}</select></div>
+      </div>
+      ${exListHTML()}
+      ${existing ? `<div class="act-list" style="margin-top:20px">
+        <button type="button" class="act-row" id="fwDup">${ic('copy')}<span><b>${t('duplicate')}</b></span></button>
+        <button type="button" class="act-row" id="fwTpl">${ic('clipboard')}<span><b>${t('saveTemplate')}</b></span></button>
+        <button type="button" class="act-row danger" id="fwDel">${ic('trash')}<span><b>${t('del')}</b></span></button>
+      </div>` : ''}`,
+    footer: `<button type="button" class="btn btn-primary btn-block" id="fwSave">${t('save')}</button>`,
     onMount(root) {
-      const bindBlocks = () => bindExerciseBlocks(root);
-      bindBlocks();
-      $('#addEx', root).onclick = () => { $('#exList', root).insertAdjacentHTML('beforeend', exerciseBlockHTML()); bindBlocks(); };
+      exerciseEditor(root, exs);
+      read = () => ({
+        name: $('#fwName', root).value.trim(), date: $('#fwDate', root).value, group: $('#fwGroup', root).value,
+        duration: Number($('#fwDur', root).value) || 0, exercises: exs,
+      });
+      start = JSON.stringify(read());
 
       const collect = () => {
         if (!validateForm(root)) { Toast.show(t('reqFields'), 'error'); return null; }
-        return {
-          id: existing?.id || uid(),
-          name: $('#fwName', root).value.trim(),
-          date: $('#fwDate', root).value,
-          group: $('#fwGroup', root).value,
-          duration: Number($('#fwDur', root).value) || 0,
-          notes: existing?.notes || '',
-          exercises: collectExercises(root),
-        };
+        if (!exs.length) { Toast.show(t('minOneEx'), 'error'); return null; }
+        const r = read();
+        learnExercises(exs);
+        return { id: existing?.id || uid(), notes: existing?.notes || '', ...r, name: r.name || r.group, exercises: exs.map(e => ({ ...e })) };
       };
-
-      // Esercizi non presenti in DB → aggiunti automaticamente ai personalizzati
-      const learnExercises = rec => {
-        rec.exercises.forEach(e => {
-          if (e.name && !findExercise(e.name)) {
-            Store.data.customExercises.push({ name: e.name, group: e.group || 'Altro' });
-          }
-        });
-      };
+      const done = msg => { Store.save(); Modal.close(); Toast.show(msg); Router.render(); };
 
       $('#fwSave', root).onclick = () => {
         const rec = collect(); if (!rec) return;
-        learnExercises(rec);
-        if (existing) {
-          const i = Store.data.workouts.findIndex(x => x.id === existing.id);
-          Store.data.workouts[i] = rec;
-        } else Store.data.workouts.push(rec);
-        Store.save(); Modal.close(); Toast.show(existing ? t('workUpdated') : t('workSaved')); Router.render();
+        if (existing) Store.data.workouts[Store.data.workouts.findIndex(x => x.id === existing.id)] = rec;
+        else Store.data.workouts.push(rec);
+        done(existing ? t('workUpdated') : t('workSaved'));
       };
-
-      if (existing) {
-        $('#fwDup', root).onclick = () => {
-          const rec = collect(); if (!rec) return;
-          learnExercises(rec);
-          rec.id = uid(); rec.date = todayISO();
-          rec.exercises = rec.exercises.map(e => ({ ...e, id: uid() }));
-          Store.data.workouts.push(rec);
-          Store.save(); Modal.close(); Toast.show(t('workDuplicated')); Router.render();
-        };
-        $('#fwTpl', root).onclick = () => {
-          const rec = collect(); if (!rec) return;
-          Store.data.templates.push({ id: uid(), name: rec.name, group: rec.group, exercises: rec.exercises.map(e => ({ ...e, id: uid() })) });
-          Store.save(); Toast.show(t('tplSaved'));
-        };
-      }
+      if (!existing) return;
+      $('#fwDup', root).onclick = () => {
+        const rec = collect(); if (!rec) return;
+        Store.data.workouts.push({ ...rec, id: uid(), date: todayISO(), exercises: rec.exercises.map(e => ({ ...e, id: uid() })) });
+        done(t('workDuplicated'));
+      };
+      $('#fwTpl', root).onclick = () => {
+        const rec = collect(); if (!rec) return;
+        Store.data.templates.push({ id: uid(), name: rec.name, group: rec.group, exercises: rec.exercises.map(e => ({ ...e, id: uid() })) });
+        Store.save(); Toast.show(t('tplSaved'));
+      };
+      $('#fwDel', root).onclick = () => Modal.ask(t('delWorkConfirm'), t('del'), () => {
+        Store.data.workouts = Store.data.workouts.filter(x => x.id !== existing.id);
+        done(t('workDeleted'));
+      });
     },
   });
 }
-
 
 /* =====================================================================
    ESPLORATORE ESERCIZI — sezione inline nella pagina Allenamento:
@@ -302,11 +335,9 @@ function initExerciseExplorer() {
       (!group || x.group === group) && (!q || x.name.toLowerCase().includes(q)));
     listEl.innerHTML = items.length ? items.map(x => `
       <div class="list-row ${selected.has(x.name) ? 'msel-on' : ''}">
-        <div class="list-main" style="white-space:normal">
-          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="display:inline;cursor:pointer" data-hist="${esc(x.name)}" title="${t('exHist', esc(x.name))}">${esc(x.name)}</b><span class="badge badge-blue">${esc(gDisp(x.group))}</span></span>
-          ${x.d ? `<span style="display:block;font-size:12px;color:var(--text-soft);margin-top:2px">${esc(x.d[Lang.lang] || x.d.it)}</span>` : ''}
-        </div>
-        <button type="button" class="btn-icon" data-use="${esc(x.name)}" title="${t('useInWork')}" style="margin-left:auto;flex-shrink:0${selected.has(x.name) ? ';color:var(--emerald);border-color:var(--emerald)' : ''}">${ic(selected.has(x.name) ? 'check' : 'plus')}</button>
+        <button type="button" class="list-main linkish" data-hist="${esc(x.name)}" title="${esc(t('exHist', x.name))}"><b>${esc(x.name)}</b>
+          <span>${esc(gDisp(x.group))}${x.d ? '. ' + esc(x.d[Lang.lang] || x.d.it) : ''}</span></button>
+        <button type="button" class="btn-icon ${selected.has(x.name) ? 'on' : ''}" data-use="${esc(x.name)}" aria-label="${t('useInWork')}" aria-pressed="${selected.has(x.name)}">${ic(selected.has(x.name) ? 'check' : 'plus')}</button>
       </div>`).join('') : emptyState('dumbbell', t('noResults'), '');
 
     // ＋ = seleziona/deseleziona (evidenziato); l'allenamento si crea alla fine
@@ -357,10 +388,9 @@ function exerciseHistoryDialog(name) {
     title: t('exHist', name), wide: true,
     body: rows.length ? `
       <div class="chart-wrap short"><canvas id="chExHist"></canvas></div>
-      <div class="expl-list" style="margin-top:12px">
+      <div class="mt">
         ${[...rows].reverse().map(r => `<div class="list-row">
-          <div class="list-main"><b style="display:inline">${fmtDate(r.date)}</b>
-            <span style="margin-left:8px;font-size:12.5px;color:var(--text-soft)">${r.sets}×${r.reps} @ ${r.weight} kg</span></div>
+          <div class="list-main"><b>${fmtDate(r.date)}</b><span>${r.sets} × ${r.reps} · ${nf(r.weight)} kg</span></div>
           <div class="list-end"><b>${Math.round(r.orm)} kg</b>${t('est1rm')}</div>
         </div>`).join('')}
       </div>`
@@ -383,258 +413,418 @@ function exerciseHistoryDialog(name) {
 }
 
 /* =====================================================================
-   SESSIONE LIVE — spunti le serie, il timer di recupero parte da solo;
-   alla fine la sessione diventa un allenamento salvato (con PR detection)
+   SESSIONE LIVE — un esercizio alla volta: peso, ripetizioni, "Serie
+   completata". Il recupero parte da solo. La sessione si può ridurre a
+   barra e sopravvive alla chiusura dell'app (salvata in localStorage).
    ===================================================================== */
-let LIVE = null; // { startedAt, name, exs:[{name,group,reps,weight,rest,rpe,mode,total,done}], restEnd, iv }
-let liveWakeLock = null;
-// A schermo spento il browser sospende i timer JS: senza tenere lo schermo
-// acceso durante la sessione live, il countdown del recupero non gira e la
-// vibrazione non può scattare in tempo reale (arriverebbe solo al risveglio).
-async function acquireLiveWakeLock() {
-  if (!navigator.wakeLock || liveWakeLock) return;
-  try { liveWakeLock = await navigator.wakeLock.request('screen'); liveWakeLock.addEventListener('release', () => { liveWakeLock = null; }); }
-  catch { liveWakeLock = null; }
-}
-function releaseLiveWakeLock() {
-  if (liveWakeLock) { liveWakeLock.release().catch(() => {}); liveWakeLock = null; }
-}
+/* Fine recupero anche a schermo spento. Il browser qui mette due ostacoli:
+   - sospende i timer delle pagine nascoste, tranne quelle che emettono audio:
+     durante il recupero suona un tono a 30 Hz e -60 dB, impercettibile;
+   - ignora navigator.vibrate() a pagina nascosta: a vibrare è la notifica
+     mostrata dal service worker, che richiede il permesso. */
+const RestAlarm = {
+  TAG: 'fws-rest', PATTERN: [300, 120, 300, 120, 500],
+  end: 0, timer: null, ctx: null, tone: null,
+
+  supported: () => 'Notification' in window && 'serviceWorker' in navigator,
+  granted() { return this.supported() && Notification.permission === 'granted'; },
+  /* va chiamata da un tocco; `then` ridisegna lo stato */
+  async ask(then) {
+    if (!this.supported() || Notification.permission !== 'default') return;
+    try { await Notification.requestPermission(); } catch { /* richiesta ignorata */ }
+    then?.();
+  },
+
+  /* Allinea la sveglia al recupero in corso (0 = nessuno); chiamata a ogni tick */
+  sync(end) {
+    if (end !== this.end) {
+      clearTimeout(this.timer);
+      this.release();
+      this.end = end;
+      if (end) {
+        this.dismiss();
+        this.timer = setTimeout(() => LiveCtl.tick(), Math.max(0, end - Date.now()) + 20);
+      }
+    }
+    // l'audio parte solo dopo un tocco: dopo una ricarica aspetta il primo
+    if (end && !this.tone && (navigator.userActivation?.hasBeenActive ?? true)) this.keepAwake();
+  },
+  keepAwake() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // non ferma la musica
+      const ctx = this.ctx ||= new AC();
+      ctx.resume().catch(() => {});
+      const left = Math.max(0, (this.end - Date.now()) / 1000), now = ctx.currentTime;
+      const tone = ctx.createOscillator(), vol = ctx.createGain();
+      tone.frequency.value = 30;
+      vol.gain.value = 0.001;
+      tone.connect(vol).connect(ctx.destination);
+      tone.start();
+      tone.stop(now + left + 6); // qualche secondo in più, per mostrare la notifica
+      tone.onended = () => { if (!this.tone || this.tone === tone) { this.tone = null; ctx.suspend().catch(() => {}); } };
+      this.tone = tone;
+      // l'orologio audio non viene rallentato: seconda sveglia oltre al timer
+      const mark = ctx.createConstantSource();
+      mark.offset.value = 0;
+      mark.connect(ctx.destination);
+      mark.start();
+      mark.stop(now + left + 0.05);
+      mark.onended = () => LiveCtl.tick();
+    } catch { /* senza audio resta il timer */ }
+  },
+  release() {
+    const tone = this.tone;
+    this.tone = null;
+    if (tone) try { tone.stop(this.ctx.currentTime + 5); } catch { /* già fermo */ }
+  },
+
+  /* false = nessun modo di avvisare ora: si riprova al risveglio */
+  fire() {
+    if (!document.hidden) { navigator.vibrate?.(this.PATTERN); return true; }
+    if (!this.granted()) return false;
+    const e = LIVE.exs[LIVE.cur];
+    const body = e && e.done < e.total ? `${e.name}, ${t('liveSetNow', e.done + 1, e.total).toLowerCase()}` : '';
+    navigator.serviceWorker.getRegistration()
+      .then(r => r?.showNotification(t('liveOver'), { body, tag: this.TAG, renotify: true, vibrate: this.PATTERN, icon: 'assets/icon-192.png' }))
+      .catch(() => {});
+    return true;
+  },
+  dismiss() {
+    if (!this.granted()) return;
+    navigator.serviceWorker.getRegistration()
+      .then(r => r?.getNotifications({ tag: this.TAG })).then(l => l?.forEach(n => n.close())).catch(() => {});
+  },
+};
+
+let LIVE = null; // { startedAt, lastAt, name, group, cur, restEnd, restTotal, exs:[{name,group,reps,weight,rest,rpe,mode,total,done}] }
+
+const LiveCtl = {
+  iv: null, open: false, onTick: null, redraw: null, lock: null, lockBusy: false,
+
+  key() { return Store.key + '-live'; },
+  persist() {
+    if (LIVE) localStorage.setItem(this.key(), JSON.stringify(LIVE));
+    else localStorage.removeItem(this.key());
+  },
+  restore() {
+    try { LIVE = JSON.parse(localStorage.getItem(this.key())); } catch { LIVE = null; }
+    if (!Array.isArray(LIVE?.exs)) LIVE = null;
+    if (LIVE) this.start();
+  },
+  start() {
+    clearInterval(this.iv);
+    this.iv = setInterval(() => this.tick(), 500);
+    this.tick();
+  },
+  end() { // terminata o scartata
+    clearInterval(this.iv);
+    LIVE = null;
+    this.persist();
+    this.tick();
+  },
+
+  /* Tiene acceso lo schermo durante la sessione (ridotta a barra: solo nel
+     recupero). Se lo si spegne a mano, ci pensa RestAlarm. */
+  async wake(need) {
+    if (!need) { this.lock?.release().catch(() => {}); this.lock = null; return; }
+    if (!navigator.wakeLock || this.lock || this.lockBusy || document.hidden) return;
+    this.lockBusy = true;
+    try {
+      const l = await navigator.wakeLock.request('screen');
+      l.addEventListener('release', () => { if (this.lock === l) this.lock = null; });
+      this.lock = l;
+      this.lockBusy = false;
+    } catch { setTimeout(() => { this.lockBusy = false; }, 15000); } // negato (es. batteria scarica): riprova con calma
+  },
+
+  restLeft() { return LIVE?.restEnd ? Math.ceil((LIVE.restEnd - Date.now()) / 1000) : 0; },
+  setRest(sec) {
+    LIVE.restEnd = sec > 0 ? Date.now() + sec * 1000 : 0;
+    LIVE.restTotal = sec;
+    this.persist();
+    this.tick();
+  },
+
+  tick() {
+    const bar = $('#liveBar'), show = !!LIVE && !this.open;
+    bar.classList.toggle('show', show);
+    document.body.classList.toggle('has-live', show);
+    if (!LIVE) { this.wake(false); RestAlarm.sync(0); return; }
+    const left = this.restLeft();
+    // una sola vibrazione per recupero; oltre 10 minuti è un recupero abbandonato
+    if (LIVE.restEnd && left <= 0 && LIVE.vibratedFor !== LIVE.restEnd) {
+      if (left <= -600 || RestAlarm.fire()) {
+        LIVE.vibratedFor = LIVE.restEnd;
+        this.persist();
+      }
+    }
+    RestAlarm.sync(left > 0 ? LIVE.restEnd : 0);
+    const time = mmss((Date.now() - LIVE.startedAt) / 1000);
+    if (show) $('.grow', bar).innerHTML = left > 0 ? `${t('liveRestLbl')} <b>${mmss(left)}</b>` : `${t('liveRunning')} <b>${time}</b>`;
+    const el = $('#liveElapsed');
+    if (el) el.textContent = time;
+    this.onTick?.();
+    this.wake(this.open || left > 0);
+  },
+
+  init() {
+    $('#liveBar').onclick = () => liveDialog();
+    // al risveglio: tick immediato, che riacquisisce anche il wake lock
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.tick(); RestAlarm.dismiss(); } });
+  },
+};
 
 function liveStartDialog() {
-  const tpls = Store.data.templates;
+  if (LIVE) { liveDialog(); return; }
+  const next = Stats.nextTemplate()?.tpl;
+  const tpls = [...Store.data.templates].sort((a, b) => (b === next) - (a === next));
   Modal.open({
-    title: t('liveTitle'),
-    body: `
-      <div class="list-row">
-        <div class="list-ico ico-blue">${ic('plus')}</div>
-        <div class="list-main"><b>${t('liveEmpty')}</b></div>
-        <button class="btn btn-sm btn-blue" id="liveEmptyBtn" style="margin-left:auto">${t('liveStart')}</button>
-      </div>
-      ${tpls.map(tp => `<div class="list-row">
-        <div class="list-ico ico-blue">${ic('clipboard')}</div>
-        <div class="list-main"><b>${esc(tp.name)}</b><span>${tp.exercises.length} ${t('exercises')} · ${t('liveFromTpl')}</span></div>
-        <button class="btn btn-sm btn-blue" data-livetpl="${tp.id}" style="margin-left:auto">${t('liveStart')}</button>
-      </div>`).join('')}`,
+    title: t('liveStart'),
+    body: `<div class="act-list">
+      ${tpls.map(tp => `<button type="button" class="act-row" data-livetpl="${tp.id}"><span><b>${esc(tp.name)}</b><small>${tp.exercises.length} ${t('exercises')}${tp === next ? ' · ' + t('nextSession').toLowerCase() : ''}</small></span>${ic('play')}</button>`).join('')}
+      <button type="button" class="act-row" id="liveEmptyBtn"><span><b>${t('liveEmpty')}</b><small>${t('liveNoEx')}</small></span>${ic('plus')}</button>
+      <button type="button" class="act-row" id="liveTplBtn"><span><b>${t('tplManage')}</b></span>${ic('chevR')}</button>
+    </div>`,
     onMount(root) {
       $('#liveEmptyBtn', root).onclick = () => liveBegin(null);
+      $('#liveTplBtn', root).onclick = () => Modal.closeThen(templatesDialog);
       $$('[data-livetpl]', root).forEach(b => b.onclick = () => liveBegin(tpls.find(x => x.id === b.dataset.livetpl)));
     },
   });
 }
 
+const liveExFrom = e => ({
+  name: e.name, group: e.group, reps: e.reps, weight: e.weight, rest: e.rest ?? 90, rpe: e.rpe || 8,
+  mode: e.mode === 'time' ? 'time' : 'reps', total: e.sets, done: 0,
+});
+
 function liveBegin(tpl) {
   LIVE = {
-    startedAt: Date.now(),
-    name: tpl ? tpl.name : '',
-    restEnd: 0,
-    exs: (tpl ? tpl.exercises : []).map(e => ({
-      name: e.name, group: e.group, reps: e.reps, weight: e.weight,
-      rest: e.rest || 90, rpe: e.rpe || 8, mode: e.mode === 'time' ? 'time' : 'reps',
-      total: e.sets, done: 0,
+    startedAt: Date.now(), lastAt: Date.now(), name: tpl?.name || '', group: tpl?.group || 'Altro',
+    cur: 0, restEnd: 0, restTotal: 0, exs: (tpl?.exercises || []).map(liveExFrom),
+  };
+  LiveCtl.persist();
+  LiveCtl.start();
+  Modal.closeThen(liveDialog);
+  RestAlarm.ask(() => LiveCtl.redraw?.());
+}
+
+/* Bilanciere caricato: un lato, coi colori dei dischi */
+function barbellHTML(name, weight) {
+  const p = Stats.isBarbell(name) ? Stats.platesPerSide(weight) : null;
+  if (!p) return '';
+  const cls = { 25: 'p25', 20: 'p20', 15: 'p15', 10: 'p10', 5: 'p5', 2.5: 'p2', 1.25: 'p1' };
+  return `<div class="barbell"><div class="bar" aria-hidden="true">${p.plates.map(x => `<i class="${cls[x]}"></i>`).join('')}</div>
+    <p>${p.plates.length ? t('perSide', p.plates.map(nf).join(' + ')) : t('barOnly')}<span>${p.missing ? t('barMissing', nf(p.missing)) : t('barNote')}</span></p></div>`;
+}
+
+/* Salva la sessione come allenamento; ritorna { duration, prs } */
+function liveSave() {
+  const done = LIVE.exs.filter(e => e.done > 0);
+  const prevBest = {}; // record PRIMA di salvare
+  Stats.personalRecords().forEach(p => { prevBest[p.name.toLowerCase()] = p.orm; });
+  // ripresa dopo una lunga pausa: la durata si ferma all'ultima serie
+  const end = Date.now() - LIVE.lastAt > 30 * 60000 ? LIVE.lastAt : Date.now();
+  const duration = Math.max(1, Math.round((end - LIVE.startedAt) / 60000));
+  const rec = {
+    id: uid(), date: todayISO(), name: LIVE.name || t('liveTitle'), group: LIVE.group || 'Altro', duration, notes: '',
+    exercises: done.map(e => ({
+      id: uid(), name: e.name, group: e.group, mode: e.mode,
+      sets: e.done, reps: e.reps, weight: e.weight, rest: e.rest, rpe: e.rpe, notes: '',
     })),
   };
-  Modal.close();
-  setTimeout(liveDialog, 300);
+  learnExercises(rec.exercises);
+  Store.data.workouts.push(rec);
+  Store.save();
+  const prs = rec.exercises.filter(e => e.mode !== 'time' && e.weight > 0 &&
+    e.weight * (1 + e.reps / 30) > (prevBest[e.name.toLowerCase()] || 0)).map(e => e.name);
+  return { duration, prs };
 }
 
 function liveDialog() {
   if (!LIVE) return;
-  if (LIVE.iv) { clearInterval(LIVE.iv); LIVE.iv = null; }
+  let auto = null; // passaggio automatico (esercizio dopo / salvataggio), annullato da ogni tocco
 
   Modal.open({
-    title: t('liveTitle'), wide: true,
-    body: `
-      <div id="liveTimerBar">
-        <div><div class="stat-label">${t('liveElapsed')}</div><div style="font-size:26px;font-weight:800" id="liveElapsed">0:00</div></div>
-        <div><div class="stat-label">${t('liveRestLbl')}</div><div style="font-size:26px;font-weight:800" id="liveRest">—</div></div>
-      </div>
-      <div id="liveExs"></div>
-      <div class="ex-row-top" style="margin-top:10px">
-        <div class="field"><input id="liveAddName" placeholder="${t('addExercise')}…"></div>
-        <button type="button" class="btn-icon" id="liveAddBtn">${ic('plus')}</button>
-      </div>`,
-    footer: `<div class="modal-foot-center">
-      <button class="btn" id="liveDiscard" style="color:var(--red)">${ic('trash')} ${t('liveDiscard')}</button>
-      <button class="btn" onclick="Modal.close()">${t('close')}</button>
-      <button class="btn btn-blue" id="liveFinish">${ic('check')} ${t('liveFinish')}</button></div>`,
+    title: LIVE.name || t('liveTitle'), full: true, closeIcon: 'chevD', closeLabel: t('liveMin'),
+    headExtra: `<span class="live-head-time" id="liveElapsed"></span>`,
+    body: `<div id="liveCur"></div><div id="liveQueue"></div>`,
+    footer: `<div class="live-foot"><div class="live-rest" id="liveRest" hidden>
+        <span class="t" id="liveRestT"></span><span class="lbl">${t('liveRestLbl')}</span>
+        <button type="button" class="btn btn-sm" data-rest="15" aria-label="${t('liveRestLbl')} +15 s">+15 s</button>
+        <button type="button" class="btn btn-sm" data-rest="0">${t('liveSkip')}</button>
+        <div class="track"><i></i></div></div>
+      <button type="button" class="btn btn-primary btn-set" id="liveMain"></button></div>`,
+    onClose() {
+      clearTimeout(auto);
+      LiveCtl.open = false;
+      LiveCtl.onTick = LiveCtl.redraw = null;
+      LiveCtl.tick();
+      Router.render();
+    },
     onMount(root) {
-      // La barra timer esce da .modal-body (che scrolla) e diventa fissa
-      // sotto l'intestazione: resta visibile mentre si scorrono gli esercizi.
-      $('.modal-head', root).insertAdjacentElement('afterend', $('#liveTimerBar', root));
-
-      const box = $('#liveExs', root);
-
-      const draw = () => {
-        box.innerHTML = LIVE.exs.length ? LIVE.exs.map((e, i) => `
-          <div class="ex-block">
-            <div class="ex-row-top">
-              <div class="list-main" style="flex:1;min-width:0"><b style="display:inline">${esc(e.name)}</b>
-                <span class="live-prog">
-                  <span class="progress"><span class="progress-fill" style="width:${e.total ? Math.round(e.done / e.total * 100) : 0}%;background:var(--blue)"></span></span>
-                  <span class="live-prog-txt">${t('setProgress', e.done, e.total)}</span>
-                </span></div>
-              <button type="button" class="btn-icon live-set-btn" data-set="${i}" title="${t('sets')}" ${e.done >= e.total ? 'disabled style="opacity:.45"' : ''}>${ic('check')}</button>
-            </div>
-            <div class="live-grid">
-              <div class="field"><label>${e.mode === 'time' ? t('durationS') : t('reps')}</label><input type="number" min="1" data-reps="${i}" value="${e.reps}"></div>
-              <div class="field"><label>${t('weightKg')}</label><input type="number" step="0.5" min="0" data-w="${i}" value="${e.weight}"></div>
-              <div class="field"><label>${t('rest')}</label><input type="number" min="0" step="15" data-rest="${i}" value="${e.rest}"></div>
-            </div>
-          </div>`).join('') : `<div class="empty-state" style="padding:14px"><p>${t('addExercise')}</p></div>`;
-
-        // Aggiornamento mirato della singola riga: un draw() completo qui
-        // ricreerebbe l'intero innerHTML di #liveExs, facendo ripartire
-        // l'animazione d'ingresso di OGNI blocco (da cui l'effetto "sparisce
-        // e si ricrea" a ogni tap). Si tocca solo la riga interessata.
-        const updateSetUI = i => {
-          const e = LIVE.exs[i];
-          const row = box.children[i];
-          if (!row) { draw(); return; } // struttura cambiata: rifallback sicuro
-          const fill = row.querySelector('.progress-fill');
-          const txt = row.querySelector('.live-prog-txt');
-          const btn = row.querySelector('[data-set]');
-          if (fill) fill.style.width = (e.total ? Math.round(e.done / e.total * 100) : 0) + '%';
-          if (txt) txt.textContent = t('setProgress', e.done, e.total);
-          if (btn) {
-            const full = e.done >= e.total;
-            btn.disabled = full;
-            btn.style.opacity = full ? '.45' : '';
-          }
-        };
-
-        $$('[data-set]', box).forEach(b => b.onclick = () => {
-          const i = Number(b.dataset.set);
-          const e = LIVE.exs[i];
-          if (e.done >= e.total) return;
-          e.done++;
-          LIVE.restEnd = Date.now() + e.rest * 1000; // il recupero parte al set completato
-          if (navigator.vibrate) navigator.vibrate(30);
-          updateSetUI(i);
-          // tutti i set di tutti gli esercizi completati: salva e chiudi da sola,
-          // con un attimo di ritardo per far vedere l'ultima barra che si riempie.
-          if (LIVE.exs.length && LIVE.exs.every(x => x.done >= x.total)) {
-            setTimeout(() => $('#liveFinish', root)?.click(), 500);
-          }
-        });
-        $$('[data-reps]', box).forEach(inp => inp.oninput = () => { LIVE.exs[Number(inp.dataset.reps)].reps = Number(inp.value) || 1; });
-        $$('[data-w]', box).forEach(inp => inp.oninput = () => { LIVE.exs[Number(inp.dataset.w)].weight = Number(inp.value) || 0; });
-        $$('[data-rest]', box).forEach(inp => inp.oninput = () => { LIVE.exs[Number(inp.dataset.rest)].rest = Number(inp.value) || 0; });
+      const cur = $('#liveCur', root), queue = $('#liveQueue', root), main = $('#liveMain', root), rest = $('#liveRest', root);
+      const complete = e => e.done >= e.total;
+      const allDone = () => LIVE.exs.length > 0 && LIVE.exs.every(complete);
+      const nextIdx = () => { // il prossimo incompleto dopo quello attuale, poi dall'inizio
+        const n = LIVE.exs.length;
+        for (let k = 1; k <= n; k++) { const i = (LIVE.cur + k) % n; if (!complete(LIVE.exs[i])) return i; }
+        return -1;
       };
-      draw();
+      const goTo = i => { clearTimeout(auto); LIVE.cur = i; LiveCtl.persist(); draw(); $('.modal-body', root).scrollTop = 0; };
 
-      $('#liveAddBtn', root).onclick = () => {
-        const name = $('#liveAddName', root).value.trim();
-        if (!name) return;
-        const known = findExercise(name);
-        const perf = Stats.lastExercisePerf(name);
-        LIVE.exs.push({
-          name, group: known?.group || 'Altro',
-          reps: perf?.reps || 10, weight: perf?.weight || 0, rest: perf?.rest || 90,
-          rpe: perf?.rpe || 8, mode: perf?.mode === 'time' ? 'time' : 'reps', total: perf?.sets || 3, done: 0,
-        });
-        $('#liveAddName', root).value = '';
-        draw();
-      };
-
-      // timer: durata sessione + countdown recupero (vibra allo zero)
-      const tick = () => {
-        const el = $('#liveElapsed');
-        if (!el) { clearInterval(LIVE?.iv); document.removeEventListener('visibilitychange', onVisible); releaseLiveWakeLock(); return; } // modale chiusa
-        const s = Math.floor((Date.now() - LIVE.startedAt) / 1000);
-        el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-        const rest = $('#liveRest');
-        const left = Math.ceil((LIVE.restEnd - Date.now()) / 1000);
-        if (left > 0) { rest.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); rest.style.color = 'var(--amber)'; }
-        else if (LIVE.restEnd) {
-          // Vibra una sola volta per recupero: confronta col timestamp già
-          // notificato invece di pretendere left===0 esatto o un tick recente —
-          // a schermo spento il browser sospende setInterval anche per minuti,
-          // quindi al risveglio "left" può essere molto oltre lo zero. Il tetto
-          // di 600s serve solo a non far vibrare un recupero ormai abbandonato.
-          if (LIVE.restVibratedFor !== LIVE.restEnd && left > -600) {
-            LIVE.restVibratedFor = LIVE.restEnd;
-            if (navigator.vibrate) navigator.vibrate([120, 80, 120, 80, 200]);
-          }
-          if (left > -3) { rest.textContent = '0:00'; rest.style.color = 'var(--emerald)'; }
-          else { rest.textContent = '—'; rest.style.color = ''; }
-        }
-        else { rest.textContent = '—'; rest.style.color = ''; }
-      };
-      // al ritorno in foreground (sblocco schermo) forza subito un tick e
-      // ri-acquisisce il wake lock: il browser lo rilascia automaticamente
-      // quando la scheda va in background, va richiesto di nuovo al ritorno.
-      const onVisible = () => { if (!document.hidden) { tick(); acquireLiveWakeLock(); } };
-      document.addEventListener('visibilitychange', onVisible);
-      acquireLiveWakeLock();
-      LIVE.iv = setInterval(tick, 1000);
-      tick();
-
-      $('#liveDiscard', root).onclick = () => { clearInterval(LIVE.iv); document.removeEventListener('visibilitychange', onVisible); releaseLiveWakeLock(); LIVE = null; Modal.close(); Router.render(); };
-
-      $('#liveFinish', root).onclick = () => {
-        const done = LIVE.exs.filter(e => e.done > 0);
-        if (!done.length) { Toast.show(t('liveNoSets'), 'error'); return; }
-        // PR: confronta con i best PRIMA di salvare
-        const prevBest = {};
-        Stats.personalRecords().forEach(p => { prevBest[p.name.toLowerCase()] = p.orm; });
-
-        const duration = Math.max(1, Math.round((Date.now() - LIVE.startedAt) / 60000));
-        const rec = {
-          id: uid(), date: todayISO(),
-          name: LIVE.name || t('liveTitle'), group: 'Altro', duration, notes: '',
-          exercises: done.map(e => ({
-            id: uid(), name: e.name, group: e.group, mode: e.mode,
-            sets: e.done, reps: e.reps, weight: e.weight, rest: e.rest, rpe: e.rpe, notes: '',
-          })),
-        };
-        rec.exercises.forEach(e => {
-          if (e.name && !findExercise(e.name)) Store.data.customExercises.push({ name: e.name, group: e.group });
-        });
-        Store.data.workouts.push(rec);
-        Store.save();
-
-        const prs = rec.exercises.filter(e => e.mode !== 'time' && e.weight > 0 &&
-          e.weight * (1 + e.reps / 30) > (prevBest[e.name.toLowerCase()] || 0)).map(e => e.name);
-
-        clearInterval(LIVE.iv);
-        document.removeEventListener('visibilitychange', onVisible);
-        releaseLiveWakeLock();
-        LIVE = null;
-        Modal.close();
+      const finish = () => {
+        clearTimeout(auto);
+        if (!LIVE.exs.some(e => e.done > 0)) { Toast.show(t('liveNoSets'), 'error'); return; }
+        const { duration, prs } = liveSave();
+        LiveCtl.end();
+        Modal.close(); // onClose ridisegna la pagina
         Toast.show(t('liveDone', duration));
         if (prs.length) setTimeout(() => Toast.show(t('livePr', prs.join(', '))), 800);
-        Router.render();
       };
+
+      const drawMain = () => {
+        const e = LIVE.exs[LIVE.cur];
+        main.textContent = !e ? t('addExercise') : allDone() ? t('liveSaveBtn') : complete(e) ? t('liveNextEx') : t('liveSetBtn');
+      };
+
+      const drawCur = () => {
+        const e = LIVE.exs[LIVE.cur];
+        if (!e) { cur.innerHTML = `<div class="empty-state"><p>${t('liveNoEx')}</p></div>`; return; }
+        const time = e.mode === 'time';
+        cur.innerHTML = `
+          <h2 class="live-ex">${esc(e.name)}</h2>
+          <div class="live-setline"><span>${complete(e) ? t('liveExDone') : t('liveSetNow', e.done + 1, e.total)}</span>
+            ${e.done ? `<button type="button" class="btn btn-ghost btn-sm" data-undo>${t('liveUndo')}</button>` : ''}</div>
+          <div class="live-sets" aria-hidden="true">${[...Array(e.total)].map((_, i) => `<i class="${i < e.done ? 'done' : i === e.done ? 'now' : ''}"></i>`).join('')}</div>
+          <div class="live-nums">
+            ${stepperHTML('weight', e.weight, 2.5, t('weightS'), { big: true, unit: 'kg' })}
+            ${stepperHTML('reps', e.reps, time ? 5 : 1, time ? t('secS') : t('reps'), { min: 1, big: true, unit: time ? 'sec' : t('modeReps').toLowerCase() })}
+          </div>
+          <div id="liveBarbell">${barbellHTML(e.name, e.weight)}</div>
+          ${e.done ? '' : `<div style="margin-top:12px">${lastHintHTML(e.name, e.weight)}</div>`}
+          <div class="live-opts">
+            <div class="ex-line"><span class="lbl">${t('rest')}</span>${stepperHTML('rest', e.rest, 15, t('rest'))}</div>
+            <div class="ex-line"><span class="lbl">${t('liveSetsPlan')}</span>${stepperHTML('total', e.total, 1, t('liveSetsPlan'), { min: Math.max(1, e.done) })}</div>
+            ${!RestAlarm.supported() || RestAlarm.granted() ? '' : `<div class="ex-line"><span class="lbl">${t('alarmLbl')}${Notification.permission === 'denied' ? `<small>${t('alarmDenied')}</small>` : ''}</span>
+              ${Notification.permission === 'denied' ? '' : `<button type="button" class="btn btn-sm" data-alarm>${t('alarmOn')}</button>`}</div>`}
+          </div>`;
+        bindSteppers(cur, (f, v) => {
+          clearTimeout(auto);
+          if (e[f] === v) return;
+          e[f] = v;
+          LiveCtl.persist();
+          if (f === 'weight') $('#liveBarbell', cur).innerHTML = barbellHTML(e.name, v);
+          if (f === 'total') { // riga delle serie, elenco e pulsante; il focus resta sullo stepper
+            $('.live-sets', cur).innerHTML = [...Array(v)].map((_, i) => `<i class="${i < e.done ? 'done' : i === e.done ? 'now' : ''}"></i>`).join('');
+            $('.live-setline span', cur).textContent = complete(e) ? t('liveExDone') : t('liveSetNow', e.done + 1, v);
+            drawQueue(); drawMain();
+          }
+        });
+        const undo = $('[data-undo]', cur);
+        if (undo) undo.onclick = () => { clearTimeout(auto); e.done--; LiveCtl.setRest(0); draw(); };
+        const alarm = $('[data-alarm]', cur);
+        if (alarm) alarm.onclick = () => RestAlarm.ask(drawCur);
+        const use = $('[data-usekg]', cur);
+        if (use) use.onclick = () => { e.weight = Number(use.dataset.usekg); LiveCtl.persist(); drawCur(); };
+      };
+
+      const addEx = () => {
+        clearTimeout(auto);
+        exercisePicker(x => { LIVE.exs.push(liveExFrom(x)); goTo(LIVE.exs.length - 1); });
+      };
+
+      const drawQueue = () => {
+        const missing = LIVE.exs.reduce((a, e) => a + Math.max(0, e.total - e.done), 0);
+        queue.innerHTML = `
+          ${LIVE.exs.length ? `<h4 class="sec-title">${t('liveQueue')}</h4><div class="live-queue">${LIVE.exs.map((e, i) => `
+            <button type="button" class="act-row ${i === LIVE.cur ? 'current' : ''}" data-go="${i}" ${i === LIVE.cur ? 'aria-current="true"' : ''}>
+              <span><b>${esc(e.name)}</b><small class="${complete(e) ? 'done' : ''}">${t('setProgress', e.done, e.total)}</small></span>${ic(complete(e) ? 'check' : 'chevR')}</button>`).join('')}
+            <button type="button" class="act-row" data-add><span><b>${t('addExercise')}</b></span>${ic('plus')}</button></div>` : ''}
+          <div class="live-end">
+            <button type="button" class="btn btn-ghost danger" data-discard>${t('liveDiscardBtn')}</button>
+            ${missing && LIVE.exs.some(e => e.done) ? `<button type="button" class="btn" data-finish>${t('liveSaveBtn')}</button>` : ''}
+          </div>`;
+        $$('[data-go]', queue).forEach(b => b.onclick = () => goTo(Number(b.dataset.go)));
+        const add = $('[data-add]', queue);
+        if (add) add.onclick = addEx;
+        $('[data-discard]', queue).onclick = () => { clearTimeout(auto); Modal.ask(t('liveDiscardQ'), t('liveDiscardBtn'), () => { LiveCtl.end(); Modal.close(); }); };
+        const fin = $('[data-finish]', queue);
+        if (fin) fin.onclick = () => { clearTimeout(auto); Modal.ask(t('liveFinishQ', missing), t('liveSaveBtn'), finish, false); };
+      };
+
+      const draw = () => { drawCur(); drawQueue(); drawMain(); };
+
+      main.onclick = () => {
+        const e = LIVE.exs[LIVE.cur];
+        if (!e) { addEx(); return; }
+        if (allDone()) { finish(); return; }
+        if (complete(e)) { goTo(nextIdx()); return; }
+        document.activeElement?.blur?.(); // conferma un valore ancora in digitazione
+        e.done++;
+        LIVE.lastAt = Date.now();
+        if (navigator.vibrate) navigator.vibrate(30);
+        const last = allDone();
+        LiveCtl.setRest(last ? 0 : e.rest);
+        draw();
+        clearTimeout(auto);
+        // un attimo per vedere la serie segnata, poi avanti da sola
+        if (last) auto = setTimeout(finish, 1500);
+        else if (complete(e)) auto = setTimeout(() => goTo(nextIdx()), 900);
+      };
+
+      $$('[data-rest]', rest).forEach(b => b.onclick = () => {
+        const add = Number(b.dataset.rest);
+        if (!add) { LiveCtl.setRest(0); return; }
+        LIVE.restTotal += add;
+        LIVE.restEnd = Math.max(LIVE.restEnd, Date.now()) + add * 1000;
+        LiveCtl.persist();
+        LiveCtl.tick();
+      });
+
+      LiveCtl.open = true;
+      LiveCtl.redraw = drawCur;
+      LiveCtl.onTick = () => {
+        const left = LiveCtl.restLeft();
+        const on = !!LIVE.restEnd && left > -5; // "Recupero finito" resta qualche secondo
+        rest.hidden = !on;
+        if (!on) return;
+        rest.classList.toggle('over', left <= 0);
+        $('#liveRestT', rest).textContent = mmss(Math.max(0, left));
+        $('.lbl', rest).textContent = left > 0 ? t('liveRestLbl') : t('liveOver');
+        $('.track i', rest).style.transform = `scaleX(${Math.max(0, Math.min(1, left / (LIVE.restTotal || 1)))})`;
+      };
+      draw();
+      LiveCtl.start();
+      if (!LIVE.exs.length) addEx();
     },
   });
 }
 
-/* Editor di un modello di allenamento (nome + gruppo + esercizi) */
+/* Editor di un modello di allenamento (nome + tipo + esercizi) */
 function templateForm(tpl = null) {
-  const tp = tpl || { name: '', group: 'Upper Body', exercises: [{}] };
+  const tp = tpl || { name: '', group: 'Upper Body', exercises: [] };
+  const exs = tp.exercises.map(e => ({ ...e }));
+  let read = null, start = '';
   Modal.open({
-    title: t('newTpl'), wide: true,
+    title: tpl ? t('tplFromHere') : t('newTpl'), full: true,
+    guard: () => JSON.stringify(read()) !== start,
     body: `
-      <div class="form-grid">
-        <div class="field full"><label>${t('name')} *</label><input id="tfName" data-req value="${esc(tp.name)}" placeholder="${t('phWorkName')}"><div class="err-msg">${t('required')}</div></div>
-        <div class="field"><label>${t('muscleGroup')}</label>
-          <select id="tfGroup">${['Upper Body', 'Lower Body', 'Full Body', 'Push', 'Pull', 'Legs', 'Altro'].map(g => `<option ${tp.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
-      </div>
-      <div style="margin:16px 0 10px;font-weight:700;font-size:14px">${t('exsCol')}</div>
-      <div id="exList">${tp.exercises.map(e => exerciseBlockHTML(e)).join('')}</div>
-      <button class="btn btn-sm" id="addEx">${ic('plus')} ${t('addExercise')}</button>`,
-    footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="tfSave">${t('save')}</button>`,
+      <div class="field"><label for="tfName">${t('name')}</label><input id="tfName" data-req value="${esc(tp.name)}" placeholder="${t('phWorkName')}" autocomplete="off"><div class="err-msg">${t('required')}</div></div>
+      <div class="wk-meta two"><div class="field"><label for="tfGroup">${t('typeLbl')}</label><select id="tfGroup">${typeOptions(tp.group)}</select></div></div>
+      ${exListHTML()}`,
+    footer: `<button type="button" class="btn btn-primary btn-block" id="tfSave">${t('save')}</button>`,
     onMount(root) {
-      bindExerciseBlocks(root);
-      $('#addEx', root).onclick = () => { $('#exList', root).insertAdjacentHTML('beforeend', exerciseBlockHTML()); bindExerciseBlocks(root); };
+      exerciseEditor(root, exs);
+      read = () => ({ name: $('#tfName', root).value.trim(), group: $('#tfGroup', root).value, exercises: exs });
+      start = JSON.stringify(read());
       $('#tfSave', root).onclick = () => {
         if (!validateForm(root)) { Toast.show(t('reqFields'), 'error'); return; }
-        const rec = {
-          id: tpl?.id || uid(),
-          name: $('#tfName', root).value.trim(),
-          group: $('#tfGroup', root).value,
-          exercises: collectExercises(root),
-        };
+        if (!exs.length) { Toast.show(t('minOneEx'), 'error'); return; }
+        const rec = { id: tpl?.id || uid(), ...read() };
+        learnExercises(exs);
         const i = Store.data.templates.findIndex(x => x.id === rec.id);
         if (i >= 0) Store.data.templates[i] = rec; else Store.data.templates.push(rec);
         Store.save();
@@ -650,26 +840,28 @@ function templatesDialog() {
   const tpls = Store.data.templates;
   Modal.open({
     title: t('tplTitle'),
-    body: (tpls.length ? tpls.map(tp => `<div class="list-row">
-      <div class="list-ico ico-blue">${ic('clipboard')}</div>
-      <div class="list-main"><b>${esc(tp.name)}</b><span>${tp.exercises.length} ${t('exercises')} · ${esc(tp.group)}</span></div>
-      <div class="td-actions" style="margin-left:auto;align-items:center">
-        <button class="btn btn-sm btn-primary" data-usetpl="${tp.id}">${t('use')}</button>
-        <button class="btn-icon danger" data-deltpl="${tp.id}">${ic('trash')}</button>
-      </div></div>`).join('')
-      : emptyState('clipboard', t('noTpl'), t('noTplP'))),
-    footer: `<button class="btn btn-blue" id="tplNew">${ic('plus')} ${t('newTpl')}</button>`,
+    body: tpls.length ? tpls.map(tp => `<div class="list-row">
+      <div class="list-main"><b>${esc(tp.name)}</b><span>${tp.exercises.length} ${t('exercises')}</span></div>
+      <button type="button" class="btn-icon" data-edittpl="${tp.id}" aria-label="${t('edit')}">${ic('pencil')}</button>
+      <button type="button" class="btn-icon danger" data-deltpl="${tp.id}" aria-label="${t('del')}">${ic('trash')}</button>
+      <button type="button" class="btn btn-sm" data-usetpl="${tp.id}">${t('use')}</button></div>`).join('')
+      : emptyState('clipboard', t('noTpl'), t('noTplP')),
+    footer: `<button type="button" class="btn btn-primary" id="tplNew">${t('newTpl')}</button>`,
     onMount(root) {
-      $('#tplNew', root).onclick = () => { Modal.close(); setTimeout(() => templateForm(), 300); };
+      const find = id => Store.data.templates.find(x => x.id === id);
+      $('#tplNew', root).onclick = () => Modal.closeThen(() => templateForm());
+      $$('[data-edittpl]', root).forEach(b => b.onclick = () => Modal.closeThen(() => templateForm(find(b.dataset.edittpl))));
       $$('[data-usetpl]', root).forEach(b => b.onclick = () => {
-        const tp = tpls.find(x => x.id === b.dataset.usetpl);
-        Modal.close();
-        setTimeout(() => workoutForm(null, { name: tp.name, group: tp.group, duration: 60, notes: '', exercises: tp.exercises.map(e => ({ ...e, id: uid() })) }), 300);
+        const tp = find(b.dataset.usetpl);
+        Modal.closeThen(() => workoutForm(null, { name: tp.name, group: tp.group, duration: 60, exercises: tp.exercises.map(e => ({ ...e, id: uid() })) }));
       });
-      $$('[data-deltpl]', root).forEach(b => b.onclick = () => {
+      $$('[data-deltpl]', root).forEach(b => b.onclick = () => Modal.ask(t('delTplQ', find(b.dataset.deltpl).name), t('del'), () => {
         Store.data.templates = Store.data.templates.filter(x => x.id !== b.dataset.deltpl);
-        Store.save(); Toast.show(t('tplDeleted')); Modal.close();
-      });
+        Store.save();
+        b.closest('.list-row').remove();
+        Toast.show(t('tplDeleted'));
+        Router.render();
+      }));
     },
   });
 }
@@ -724,7 +916,7 @@ function foodForm(existing = null, mealKey = 'Colazione', forceDate = null) {
       <div class="field"><label>${t('protein')}</label><input type="number" min="0" step="0.1" id="ffP" value="${f.protein}"></div>
       <div class="field"><label>${t('carbs')}</label><input type="number" min="0" step="0.1" id="ffC" value="${f.carbs}"></div>
       <div class="field"><label>${t('fat')}</label><input type="number" min="0" step="0.1" id="ffF" value="${f.fat}"></div>
-      <div class="full" style="font-size:11.5px;color:var(--text-faint)">${t('autoCalc')}</div>
+      <div class="full hint">${t('autoCalc')}</div>
     </div>`,
     footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="ffSave">${t('save')}</button>`,
     onMount(root) {
@@ -950,15 +1142,15 @@ function sharePeriodDialog(iso, foodOnly = false, fixedText = null) {
   Modal.open({
     title: t('shareTitle'),
     body: `
-      ${fixedText ? '' : `<div class="chip-row" style="margin-bottom:12px">
-        <button class="chip active" data-scope="day">${t('dayLbl')}</button>
-        <button class="chip" data-scope="week">${t('weekOf')}</button>
+      ${fixedText ? '' : `<div class="seg" style="margin-bottom:12px">
+        <button type="button" class="active" data-scope="day">${t('dayLbl')}</button>
+        <button type="button" data-scope="week">${t('weekOf')}</button>
       </div>`}
       <div class="share-pre" id="shPre"></div>`,
     footer: `
-      <button class="btn" id="shCopy">${ic('copy')} ${t('copy')}</button>
+      <button class="btn" id="shCopy">${t('copy')}</button>
       <button class="btn" id="shWa">WhatsApp</button>
-      ${canNative ? `<button class="btn btn-primary" id="shNative">${ic('share')} ${t('send')}</button>` : ''}`,
+      ${canNative ? `<button class="btn btn-primary" id="shNative">${t('send')}</button>` : ''}`,
     onMount(root) {
       const pre = $('#shPre', root);
       const redraw = () => { const tx = build(); pre.textContent = tx || t('nothingToShare'); };
@@ -1003,40 +1195,37 @@ function calendarDayDialog(iso) {
   const meals = Stats.mealsFor(iso);
   const mac = Stats.dayMacros(iso);
 
-  const goWorkout = () => { Modal.close(); setTimeout(() => workoutForm(null, { name: '', group: '', duration: 60, notes: '', exercises: [{}], date: iso }), 300); };
-  const goMeal = () => { Modal.close(); setTimeout(() => foodForm(null, 'Colazione', iso), 300); };
+  const goWorkout = () => { Modal.closeThen(() => workoutForm(null, { name: '', group: '', duration: 60, exercises: [], date: iso })); };
+  const goMeal = () => { Modal.closeThen(() => foodForm(null, 'Colazione', iso)); };
 
   const workHTML = works.length ? works.map(w => `<div class="list-row">
-      <div class="list-ico ico-blue">${ic('dumbbell')}</div>
       <div class="list-main"><b>${esc(w.name)}</b><span>${w.exercises.length} ${t('exercises')} · ${w.duration} min</span></div>
       <div class="list-end"><b>${Math.round(Stats.workoutVolume(w)).toLocaleString(locale())} kg</b></div>
     </div>`).join('')
-    : `<div class="empty-state" style="padding:12px 12px 16px">
-        <p style="margin-bottom:10px">${t('noWork')}</p>
-        <button class="btn btn-sm btn-blue" id="cdAddWork">${ic('plus')} ${t('calAddWork')}</button>
+    : `<div class="list-row"><span class="list-main"><span>${t('noWork')}</span></span>
+        ${addBtn('id="cdAddWork"', t('calAddWork'))}
       </div>`;
 
   const mealHTML = meals.length ? MEAL_KEYS.map(mk => {
     const foods = meals.filter(m => m.meal === mk);
     if (!foods.length) return '';
     const kcal = Math.round(foods.reduce((tt, f) => tt + f.kcal, 0));
-    return `<div style="margin-bottom:8px"><b style="font-size:13px">${mealLabel(mk)}</b> <span class="badge badge-emerald">${kcal} kcal</span>
-      <div style="font-size:12.5px;color:var(--text-soft);margin-top:2px">${foods.map(f => esc(f.name)).join(' · ')}</div></div>`;
+    return `<div class="list-row"><div class="list-main"><b>${mealLabel(mk)}</b><span>${foods.map(f => esc(f.name)).join(', ')}</span></div>
+      <div class="list-end"><b>${nf(kcal)} kcal</b></div></div>`;
   }).join('')
-    : `<div class="empty-state" style="padding:12px 12px 16px">
-        <p style="margin-bottom:10px">${t('noFood')}</p>
-        <button class="btn btn-sm btn-amber" id="cdAddMeal">${ic('plus')} ${t('calAddMeal')}</button>
+    : `<div class="list-row"><span class="list-main"><span>${t('noFood')}</span></span>
+        ${addBtn('id="cdAddMeal"', t('calAddMeal'))}
       </div>`;
 
   Modal.open({
     title: fmtDate(iso),
     body: `
-      <div style="font-weight:700;font-size:13px;margin-bottom:8px;color:var(--text-soft);text-transform:uppercase;letter-spacing:.04em">${t('navWork')}</div>
+      <h4 class="sec-title">${t('navWork')}</h4>
       ${workHTML}
-      <div style="font-weight:700;font-size:13px;margin:16px 0 8px;color:var(--text-soft);text-transform:uppercase;letter-spacing:.04em">${t('navFood')}
-        ${meals.length ? `<span class="badge badge-blue" style="margin-left:6px">${Math.round(mac.kcal)} kcal · P ${Math.round(mac.protein)}g</span>` : ''}</div>
+      <h4 class="sec-title">${t('navFood')}</h4>
+      ${meals.length ? `<p class="hint">${nf(Math.round(mac.kcal))} kcal, ${t('proteinS').toLowerCase()} ${Math.round(mac.protein)} g</p>` : ''}
       ${mealHTML}`,
-    footer: (works.length || meals.length) ? `<button class="btn btn-primary" id="cdShare">${ic('share')} ${t('share')}</button>` : null,
+    footer: (works.length || meals.length) ? `<button class="btn btn-primary" id="cdShare">${t('share')}</button>` : null,
     onMount(root) {
       const share = $('#cdShare', root);
       if (share) share.onclick = () => sharePeriodDialog(iso, false); // toggle Giorno/Settimana
@@ -1077,23 +1266,21 @@ function mealItemsFromIds(ids) {
 function dishForm(prefill = null) {
   const rowFood = new Map(); // riga → alimento selezionato (per 100 g)
 
-  const rowHTML = () => `<div class="ex-block dish-row">
-    <div class="ex-row-top">
-      <div class="field fs-wrap"><input class="dr-name" placeholder="${t('ingPh')}" autocomplete="off">
-        <div class="fs-list dr-list"></div></div>
-      <div class="field" style="max-width:110px"><input type="number" min="0" class="dr-grams" placeholder="g"></div>
-      <button type="button" class="btn-icon danger dr-del" title="${t('del')}">${ic('trash')}</button>
-    </div>
+  const rowHTML = () => `<div class="dish-row">
+    <div class="field fs-wrap"><input class="dr-name" placeholder="${t('ingPh')}" aria-label="${t('ingPh')}" autocomplete="off">
+      <div class="fs-list dr-list"></div></div>
+    <div class="field"><input type="number" inputmode="decimal" min="0" class="dr-grams" placeholder="g" aria-label="${t('grams')}"></div>
+    <button type="button" class="btn-icon danger dr-del" aria-label="${t('del')}">${ic('trash')}</button>
   </div>`;
 
   Modal.open({
     title: t('createDish'), wide: true,
     body: `
       <div class="field"><label>${t('dishName')} *</label><input id="dishName" data-req placeholder="${t('phFood')}"><div class="err-msg">${t('required')}</div></div>
-      <div style="margin:16px 0 10px;font-weight:700;font-size:14px">${t('ingredients')}</div>
+      <h4 class="sec-title">${t('ingredients')}</h4>
       <div id="dishRows">${(prefill?.length ? prefill : [null]).map(() => rowHTML()).join('')}</div>
-      <button type="button" class="btn btn-sm" id="dishAdd">${ic('plus')} ${t('addIngredient')}</button>
-      <div id="dishTotals" style="margin-top:16px;font-size:13px"></div>`,
+      <button type="button" class="btn btn-block" id="dishAdd">${t('addIngredient')}</button>
+      <div id="dishTotals" class="hint mt"></div>`,
     footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="dishSave">${t('save')}</button>`,
     onMount(root) {
       const totalsEl = $('#dishTotals', root);
@@ -1207,7 +1394,7 @@ function compareDialog() {
 
   Modal.open({
     title: t('cmpTitle'), wide: true,
-    body: `<div class="form-grid" style="grid-template-columns:1fr 1fr">
+    body: `<div class="form-grid">
         <div class="field"><label>${t('from')}</label><select id="cmpA">${opts}</select></div>
         <div class="field"><label>${t('to')}</label><select id="cmpB">${opts}</select></div>
       </div><div id="cmpOut" class="mt"></div>`,
@@ -1222,8 +1409,8 @@ function compareDialog() {
             const d = round1(b[f.key] - a[f.key]);
             const pct = a[f.key] ? round1(d / a[f.key] * 100) : 0;
             const good = ['waist', 'abdomen', 'hips', 'weight', 'bodyFat', 'neck'].includes(f.key) ? d <= 0 : d >= 0;
-            return `<span class="cmp-label">${fl(f)}</span><span>${a[f.key]} ${f.unit}</span><span>${b[f.key]} ${f.unit}</span>
-              <span class="cmp-delta" style="color:${d === 0 ? 'var(--text-faint)' : good ? 'var(--emerald)' : 'var(--red)'}">${d > 0 ? '+' : ''}${d} (${pct > 0 ? '+' : ''}${pct}%)</span>`;
+            return `<span class="cmp-label">${fl(f)}</span><span>${nf(a[f.key])} ${f.unit}</span><span>${nf(b[f.key])} ${f.unit}</span>
+              <span class="cmp-delta" style="color:${d === 0 ? 'var(--text-faint)' : good ? 'var(--emerald)' : 'var(--red)'}">${d > 0 ? '+' : ''}${nf(d)} (${pct > 0 ? '+' : ''}${nf(pct)}%)</span>`;
           }).join('')}
         </div>`;
       };
@@ -1270,10 +1457,10 @@ function profileForm(user) {
       <div class="photo-row">
         <div class="avatar-lg" id="pfAvatar">${avatarHTML(p)}</div>
         <div>
-          <div style="font-weight:700;font-size:14px;margin-bottom:8px">${t('pfPhoto')}</div>
+          <b>${t('pfPhoto')}</b>
           <div class="photo-actions">
-            <button class="btn btn-sm" id="pfUpload">${ic('camera')} ${t('pfUpload')}</button>
-            <button class="btn btn-sm" id="pfRemovePhoto">${ic('trash')} ${t('pfRemove')}</button>
+            <button class="btn btn-sm" id="pfUpload">${t('pfUpload')}</button>
+            <button class="btn btn-sm" id="pfRemovePhoto">${t('pfRemove')}</button>
             <input type="file" id="pfFile" accept="image/*" hidden>
           </div>
         </div>

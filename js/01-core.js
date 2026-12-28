@@ -160,6 +160,10 @@ const locale = () => Lang.lang === 'en' ? 'en-GB' : 'it-IT';
 const fmtDate = iso => new Date(iso + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDateShort = iso => new Date(iso + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const round1 = n => Math.round(n * 10) / 10;
+/* Numero a display: virgola/punto secondo la lingua, max 2 decimali */
+const nf = n => (n == null || n === '' || Number.isNaN(Number(n))) ? '—' : Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 }).replace('-', '−');
+const nfs = n => (n > 0 ? '+' : '') + nf(n); // con segno, per le variazioni
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* =====================================================================
@@ -194,6 +198,15 @@ const ICONS = {
   percent: '<line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
   trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
+  more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  chevD: '<polyline points="6 9 12 15 18 9"/>',
+  chevU: '<polyline points="18 15 12 9 6 15"/>',
+  chevL: '<polyline points="15 18 9 12 15 6"/>',
+  chevR: '<polyline points="9 18 15 12 9 6"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+  play: '<polygon points="7 4 20 12 7 20 7 4"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
   info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
@@ -219,7 +232,7 @@ function applyStaticLang() {
   const navMap = { dashboard: 'navDash', misure: 'navMeas', allenamento: 'navWork', alimentazione: 'navFood', riposo: 'navRest', salute: 'navHealth', calendario: 'navCal', progressi: 'navProg' };
   const bnavMap = { dashboard: 'bnavHome', misure: 'bnavMeas', allenamento: 'bnavWork', alimentazione: 'bnavFood', riposo: 'bnavRest', salute: 'bnavHealth', calendario: 'bnavCal', progressi: 'bnavProg' };
   $$('.nav-item').forEach(n => { $('.nav-label', n).textContent = t(navMap[n.dataset.page]); });
-  $$('.bnav-item').forEach(n => { n.lastChild.textContent = t(bnavMap[n.dataset.page]); });
+  $$('.bnav-item').forEach(n => { n.lastChild.textContent = t(n.dataset.page ? bnavMap[n.dataset.page] : 'bnavMore'); });
   $('.brand-tag').textContent = t('brandTag');
   $('#globalSearch').placeholder = t('searchPh');
 }

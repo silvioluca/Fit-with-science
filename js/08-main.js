@@ -11,7 +11,7 @@ function settingsForm(user) {
   Modal.open({
     title: t('stTitle'),
     body: `
-      <div style="font-weight:700;font-size:13px;margin-bottom:10px;color:var(--text-soft);text-transform:uppercase;letter-spacing:.04em">${t('stNutrition')}</div>
+      <h4 class="sec-title">${t('stNutrition')}</h4>
       <div class="form-grid">
         <div class="field"><label>${t('stKcal')}</label><input type="number" min="0" id="stKcal" value="${g.kcal}"></div>
         <div class="field"><label>${t('protein')}</label><input type="number" min="0" id="stP" value="${g.protein}"></div>
@@ -20,7 +20,7 @@ function settingsForm(user) {
         <div class="field"><label>${t('stWater')}</label><input type="number" min="1" max="16" id="stWater" value="${g.waterGlasses}"></div>
         <div class="field"><label>${t('stWeekly')}</label><input type="number" min="1" max="14" id="stWeekly" value="${g.weeklyWorkouts}"></div>
       </div>
-      <div style="font-weight:700;font-size:13px;margin:18px 0 10px;color:var(--text-soft);text-transform:uppercase;letter-spacing:.04em">${t('stGeneral')}</div>
+      <h4 class="sec-title">${t('stGeneral')}</h4>
       <div class="form-grid">
         <div class="field"><label>${t('stLang')}</label>
           <select id="stLang">
@@ -28,31 +28,31 @@ function settingsForm(user) {
             <option value="en" ${Lang.lang === 'en' ? 'selected' : ''}>English</option>
           </select></div>
       </div>
-      <div style="font-weight:700;font-size:13px;margin:18px 0 10px;color:var(--text-soft);text-transform:uppercase;letter-spacing:.04em">${t('stIntegrations')}</div>
+      <h4 class="sec-title">${t('stIntegrations')}</h4>
 
-      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">Fitbit
+      <div class="sub-title">Fitbit
         <span class="badge ${Fitbit.connected() ? 'badge-emerald' : 'badge-red'}" style="margin-left:6px">${Fitbit.connected() ? t('fbConnected') : t('fbNotConnected')}</span></div>
-      <div style="font-size:12.5px;color:var(--text-soft);margin-bottom:10px;line-height:1.5">${t('intFitbit')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+      <div class="hint">${t('intFitbit')}</div>
+      <div class="chip-row">
         ${Fitbit.connected()
-          ? `<button class="btn" id="stFbSync">${ic('swap')} ${t('fbSync')}</button>
-             <button class="btn btn-danger" id="stFbDisc">${ic('x')} ${t('fbDisconnect')}</button>`
-          : `<button class="btn btn-blue" id="stFbConn">${ic('activity')} ${t('fbConnect')}</button>`}
+          ? `<button class="btn" id="stFbSync">${t('fbSync')}</button>
+             <button class="btn btn-danger" id="stFbDisc">${t('fbDisconnect')}</button>`
+          : `<button class="btn" id="stFbConn">${t('fbConnect')}</button>`}
       </div>
 
-      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">${t('stGfit')}</div>
-      <div style="font-size:12.5px;color:var(--text-soft);margin-bottom:10px;line-height:1.5">${t('gfitHint')}</div>
-      <button class="btn" id="stGfitBtn">${ic('upload')} ${t('gfitImport')}</button>
+      <div class="sub-title">${t('stGfit')}</div>
+      <div class="hint">${t('gfitHint')}</div>
+      <button class="btn" id="stGfitBtn">${t('gfitImport')}</button>
       <input type="file" id="stGfitFile" accept=".json,.csv,application/json,text/csv" hidden>
 
-      <div style="font-weight:700;font-size:13.5px;margin:18px 0 4px">Zepp / Amazfit · CSV</div>
-      <div style="font-size:12.5px;color:var(--text-soft);margin-bottom:10px;line-height:1.5">${t('intZepp')}</div>
-      <button class="btn" id="stZeppBtn">${ic('upload')} ${t('zeppImport')}</button>
+      <div class="sub-title">Zepp / Amazfit · CSV</div>
+      <div class="hint">${t('intZepp')}</div>
+      <button class="btn" id="stZeppBtn">${t('zeppImport')}</button>
       <input type="file" id="stZeppFile" accept=".csv,text/csv" hidden>
 
-      <div style="font-weight:700;font-size:13.5px;margin:18px 0 4px">Google Health Connect</div>
-      <div style="font-size:12.5px;color:var(--text-soft);margin-bottom:10px;line-height:1.5">${t('intHc')}</div>
-      <button class="btn" id="stHcBtn">${ic('upload')} ${t('hcImport')}</button>
+      <div class="sub-title">Google Health Connect</div>
+      <div class="hint">${t('intHc')}</div>
+      <button class="btn" id="stHcBtn">${t('hcImport')}</button>
       <input type="file" id="stHcFile" accept=".db,application/octet-stream,application/x-sqlite3" hidden>`,
     footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="stSave">${t('save')}</button>`,
     onMount(root) {
@@ -114,7 +114,7 @@ function onboardingForm(user) {
   Modal.open({
     title: t('obTitle'), wide: true, locked: true,
     body: `
-      <p style="font-size:13px;color:var(--text-soft);margin-bottom:16px">${t('obIntro')}</p>
+      <p class="hint" style="margin-bottom:16px">${t('obIntro')}</p>
       <div class="form-grid">
         <div class="field"><label>${t('firstName')} *</label><input id="obFirst" data-req value="${esc(pre.firstName || '')}" placeholder="Mario"><div class="err-msg">${t('required')}</div></div>
         <div class="field"><label>${t('lastName')} *</label><input id="obLast" data-req value="${esc(pre.lastName || '')}" placeholder="Rossi"><div class="err-msg">${t('required')}</div></div>
@@ -125,15 +125,15 @@ function onboardingForm(user) {
             <option value="na" selected>${t('sexNA')}</option>
           </select></div>
         <div class="field"><label>${t('age')} *</label><input type="number" min="10" max="100" id="obAge" data-req data-pos placeholder="30"><div class="err-msg">${t('required')}</div></div>
-        <div class="field"><label>${t('weightLbl')} *</label><input type="number" step="0.1" min="0" id="obWeight" data-req data-pos placeholder="75.0"><div class="err-msg">${t('required')}</div></div>
+        <div class="field"><label>${t('weightLbl')} *</label><input type="number" step="0.1" min="0" id="obWeight" data-req data-pos placeholder="75"><div class="err-msg">${t('required')}</div></div>
         <div class="field"><label>${t('heightLbl')} *</label><input type="number" min="0" id="obHeight" data-req data-pos placeholder="175"><div class="err-msg">${t('required')}</div></div>
-        <div class="field"><label>${t('bfOpt')}</label><input type="number" step="0.1" min="0" id="obBf" placeholder="18.0"></div>
+        <div class="field"><label>${t('bfOpt')}</label><input type="number" step="0.1" min="0" id="obBf" placeholder="18"></div>
       </div>
       <details style="margin-top:16px">
-        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--text-soft)">${t('obOptMeas')}</summary>
+        <summary style="cursor:pointer;min-height:44px;font-weight:500">${t('obOptMeas')}</summary>
         <div class="form-grid" style="margin-top:12px">
           ${optFields.map(f => `<div class="field"><label>${fl(f)} (${f.unit})</label>
-            <input type="number" step="0.1" min="0" id="ob_${f.key}" placeholder="0.0"></div>`).join('')}
+            <input type="number" step="0.1" min="0" id="ob_${f.key}" placeholder="0"></div>`).join('')}
         </div>
       </details>`,
     footer: `<button class="btn btn-primary" id="obSave">${t('obStart')}</button>`,
@@ -197,7 +197,7 @@ function renderAuthScreen() {
 
       <div class="auth-divider">${t('or')}</div>
       <div class="gsi-wrap" id="gsiBtn"></div>
-      <button class="btn auth-demo" id="demoBtn">${ic('user')} ${t('aDemo')}</button>
+      <button class="btn auth-demo" id="demoBtn">${t('aDemo')}</button>
 
       <p class="auth-note">${t('aNote')}<br>${t('aNote2')}</p>
     </div>`;
@@ -247,7 +247,7 @@ function initGoogleSignIn() {
 
   // Modalità cloud: popup Firebase al posto del bottone GIS
   if (Cloud.enabled) {
-    mount.innerHTML = `<button class="btn" style="width:320px;max-width:100%;justify-content:center" id="fbGoogleBtn">${ic('user')} ${t('gContinue')}</button>`;
+    mount.innerHTML = `<button class="btn" style="width:320px;max-width:100%;justify-content:center" id="fbGoogleBtn">${t('gContinue')}</button>`;
     $('#fbGoogleBtn', mount).onclick = async () => {
       try { await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
       catch (err) { if (err?.code !== 'auth/popup-closed-by-user') Toast.show(fbErrMsg(err), 'error'); }
@@ -257,7 +257,7 @@ function initGoogleSignIn() {
 
   const tryInit = () => {
     if (GOOGLE_CLIENT_ID.startsWith('YOUR')) {
-      mount.innerHTML = `<span style="font-size:12px;color:var(--text-faint);text-align:center">${t('aGoogleNc')}</span>`;
+      mount.innerHTML = `<span class="hint">${t('aGoogleNc')}</span>`;
       return true;
     }
     if (!window.google?.accounts?.id) return false;
@@ -272,7 +272,7 @@ function initGoogleSignIn() {
     });
     google.accounts.id.renderButton(mount, {
       theme: document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline',
-      size: 'large', width: 320, text: 'continue_with', shape: 'pill', locale: Lang.lang,
+      size: 'large', width: 320, text: 'continue_with', shape: 'rectangular', locale: Lang.lang,
     });
     return true;
   };
@@ -349,7 +349,7 @@ function initGlobalSearch() {
     for (const h of hits) { const k = h.type + h.label; if (!seen.has(k)) { seen.add(k); uniq.push(h); } if (uniq.length >= 8) break; }
 
     box.innerHTML = uniq.length
-      ? uniq.map(h => `<div class="sr-item" data-page="${h.page}"><span class="sr-type">${h.type}</span><span>${esc(h.label)}</span><span style="margin-left:auto;color:var(--text-faint);font-size:11px">${esc(h.sub)}</span></div>`).join('')
+      ? uniq.map(h => `<div class="sr-item" data-page="${h.page}"><span class="sr-type">${h.type}</span><span>${esc(h.label)}</span><span class="hint" style="margin-left:auto">${esc(h.sub)}</span></div>`).join('')
       : `<div class="sr-empty">${t('noResFor')} "${esc(q)}"</div>`;
     box.classList.add('open');
     $$('.sr-item', box).forEach(el => el.onclick = () => { box.classList.remove('open'); input.value = ''; Router.go(el.dataset.page); });
@@ -408,7 +408,12 @@ function initTheme() {
   const saved = localStorage.getItem('fws-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   document.documentElement.dataset.theme = saved;
   const btn = $('#themeToggle');
-  const setIcon = () => btn.innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
+  const setIcon = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    btn.innerHTML = ic(dark ? 'sun' : 'moon');
+    btn.setAttribute('aria-label', t(dark ? 'themeToLight' : 'themeToDark'));
+    $('meta[name="theme-color"]').content = dark ? '#121312' : '#f3f3f2'; // barra di stato = sfondo
+  };
   setIcon();
   btn.onclick = () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -419,21 +424,24 @@ function initTheme() {
   };
 }
 
-/* Su mobile le azioni della pagina flottano in basso quando l'header
-   esce dallo schermo (chiamata su scroll/resize e dopo ogni render). */
-function floatingActionsTick() {
-  const head = $('#content .page-head');
-  const actions = head && $('.actions', head);
-  if (!actions) return;
-  // i filtri (chip, navigazione calendario) restano nell'header; solo le vere azioni flottano
-  if (actions.classList.contains('chip-row') || actions.classList.contains('cal-head')) { actions.classList.remove('floating'); return; }
-  const mobile = window.innerWidth <= 768;
-  const out = head.getBoundingClientRect().bottom < 64; // sotto la topbar
-  actions.classList.toggle('floating', mobile && out);
+/* "Altro" sul telefono: le pagine fuori dalla barra, più il tema */
+function moreSheet() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const go = (page, icon, key) => ({ icon, label: t(key), current: State.page === page, run: () => Router.go(page) });
+  actionSheet(t('bnavMore'), [
+    go('misure', 'ruler', 'navMeas'), go('calendario', 'calendar', 'navCal'), go('progressi', 'trending', 'navProg'),
+    { icon: 'clipboard', label: t('tplTitle'), run: templatesDialog },
+    { icon: dark ? 'sun' : 'moon', label: t(dark ? 'themeToLight' : 'themeToDark'), run: () => $('#themeToggle').click() },
+    { icon: 'gear', label: t('pmSettings'), run: () => settingsForm(CURRENT_USER) },
+  ]);
 }
 
 function initNav() {
-  $$('.nav-item, .bnav-item').forEach(n => n.addEventListener('click', e => { e.preventDefault(); Router.go(n.dataset.page); }));
+  Modal.init();
+  Tip.init();
+  LiveCtl.init();
+  $('#bnavMore').onclick = moreSheet;
+  $$('.nav-item, .bnav-item[data-page]').forEach(n => n.addEventListener('click', e => { e.preventDefault(); Router.go(n.dataset.page); }));
   $('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#sidebarOverlay').classList.add('show'); };
   $('#sidebarOverlay').onclick = () => { $('#sidebar').classList.remove('open'); $('#sidebarOverlay').classList.remove('show'); };
   window.addEventListener('hashchange', () => {
@@ -446,7 +454,7 @@ function initNav() {
    ROUTER / BOOT
    ===================================================================== */
 const PAGE_NAMES = ['dashboard', 'misure', 'allenamento', 'alimentazione', 'riposo', 'salute', 'calendario', 'progressi'];
-const State = { page: 'dashboard', foodDate: todayISO(), range: 0, calMonth: todayISO().slice(0, 7), calView: 'month' };
+const State = { page: 'dashboard', foodDate: todayISO(), range: 0, calMonth: todayISO().slice(0, 7), calView: 'month', workTab: 'sessions' };
 
 const Router = {
   go(page) {
@@ -464,12 +472,12 @@ const Router = {
     $('#content').innerHTML = Pages[p]();
     if (p === 'dashboard') {
       Pages.dashboardCharts();
-      $$('[data-quick]').forEach(b => b.onclick = () => {
-        const q = b.dataset.quick;
-        if (q === 'misura') measurementForm();
-        if (q === 'workout') workoutForm();
-        if (q === 'pasto') foodForm();
-      });
+      $('[data-quick=live]').onclick = liveStartDialog;
+      $('#btnLog').onclick = () => actionSheet(t('logWorkout'), [
+        { icon: 'dumbbell', label: t('qWorkout'), run: () => workoutForm() },
+        { icon: 'utensils', label: t('qMeal'), run: () => foodForm() },
+        { icon: 'ruler', label: t('qMeasure'), run: () => measurementForm() },
+      ]);
     }
     if (p === 'misure') Pages.misureMount();
     if (p === 'allenamento') Pages.allenamentoMount();
@@ -479,9 +487,10 @@ const Router = {
     if (p === 'calendario') Pages.calendarioMount();
     if (p === 'progressi') Pages.progressiMount();
 
-    $$('.nav-item, .bnav-item').forEach(n => n.classList.toggle('active', n.dataset.page === p));
+    $$('.nav-item, .bnav-item[data-page]').forEach(n => { n.classList.toggle('active', n.dataset.page === p); n.toggleAttribute('aria-current', n.dataset.page === p); });
+    $('#bnavMore').classList.toggle('active', ['misure', 'calendario', 'progressi'].includes(p));
+    Tip.hide();
     hydrateCardTips();
-    floatingActionsTick();
   },
 };
 
@@ -502,8 +511,7 @@ function startApp(user) {
   initGlobalSearch();
   initNotifications();
 
-  window.addEventListener('scroll', floatingActionsTick, { passive: true });
-  window.addEventListener('resize', floatingActionsTick);
+  LiveCtl.restore(); // sessione rimasta aperta: ricompare nella barra
 
   const h = location.hash.slice(1);
   if (PAGE_NAMES.includes(h)) State.page = h;
