@@ -4,30 +4,21 @@
 'use strict';
 
 /* =====================================================================
-   IMPOSTAZIONI — obiettivi nutrizionali/allenamento + lingua + integrazioni
+   IMPOSTAZIONI — aspetto, lingua, integrazioni (gli obiettivi hanno la loro pagina)
    ===================================================================== */
 function settingsForm(user) {
-  const g = Store.data.goals;
+  const dark = document.documentElement.dataset.theme === 'dark';
   Modal.open({
     title: t('stTitle'),
     body: `
-      <h4 class="sec-title">${t('stNutrition')}</h4>
-      <div class="form-grid">
-        <div class="field"><label>${t('stKcal')}</label><input type="number" min="0" id="stKcal" value="${g.kcal}"></div>
-        <div class="field"><label>${t('protein')}</label><input type="number" min="0" id="stP" value="${g.protein}"></div>
-        <div class="field"><label>${t('carbs')}</label><input type="number" min="0" id="stC" value="${g.carbs}"></div>
-        <div class="field"><label>${t('fat')}</label><input type="number" min="0" id="stF" value="${g.fat}"></div>
-        <div class="field"><label>${t('stWater')}</label><input type="number" min="1" max="16" id="stWater" value="${g.waterGlasses}"></div>
-        <div class="field"><label>${t('stWeekly')}</label><input type="number" min="1" max="14" id="stWeekly" value="${g.weeklyWorkouts}"></div>
-      </div>
       <h4 class="sec-title">${t('stGeneral')}</h4>
-      <div class="form-grid">
-        <div class="field"><label>${t('stLang')}</label>
-          <select id="stLang">
-            <option value="it" ${Lang.lang === 'it' ? 'selected' : ''}>Italiano</option>
-            <option value="en" ${Lang.lang === 'en' ? 'selected' : ''}>English</option>
-          </select></div>
-      </div>
+      <div class="ex-line"><span class="lbl">${t('stTheme')}</span>
+        <div class="seg" id="stTheme"><button type="button" data-theme-set="light" class="${dark ? '' : 'active'}">${t('themeLight')}</button><button type="button" data-theme-set="dark" class="${dark ? 'active' : ''}">${t('themeDark')}</button></div></div>
+      <div class="ex-line"><label for="stLang">${t('stLang')}</label>
+        <select id="stLang">
+          <option value="it" ${Lang.lang === 'it' ? 'selected' : ''}>Italiano</option>
+          <option value="en" ${Lang.lang === 'en' ? 'selected' : ''}>English</option>
+        </select></div>
       <h4 class="sec-title">${t('stIntegrations')}</h4>
 
       <div class="sub-title">Fitbit
@@ -54,8 +45,18 @@ function settingsForm(user) {
       <div class="hint">${t('intHc')}</div>
       <button class="btn" id="stHcBtn">${t('hcImport')}</button>
       <input type="file" id="stHcFile" accept=".db,application/octet-stream,application/x-sqlite3" hidden>`,
-    footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="stSave">${t('save')}</button>`,
     onMount(root) {
+      // tema e lingua valgono subito: niente da salvare
+      $$('[data-theme-set]', root).forEach(b => b.onclick = () => {
+        setTheme(b.dataset.themeSet);
+        $$('[data-theme-set]', root).forEach(x => x.classList.toggle('active', x === b));
+      });
+      $('#stLang', root).onchange = e => {
+        Lang.set(e.target.value);
+        applyStaticLang(); applyUserToUI(user);
+        Router.render();
+        Modal.closeThen(() => settingsForm(user));
+      };
       if (Fitbit.connected()) {
         $('#stFbSync', root).onclick = () => { Modal.close(); Fitbit.sync(false); };
         $('#stFbDisc', root).onclick = () => { Fitbit.disconnect(); Modal.close(); };
@@ -82,24 +83,6 @@ function settingsForm(user) {
         if (!file) return;
         Modal.close();
         importGoogleFitFile(file);
-      };
-      $('#stSave', root).onclick = () => {
-        g.kcal = Number($('#stKcal', root).value) || g.kcal;
-        g.protein = Number($('#stP', root).value) || g.protein;
-        g.carbs = Number($('#stC', root).value) || g.carbs;
-        g.fat = Number($('#stF', root).value) || g.fat;
-        g.waterGlasses = Math.max(1, Number($('#stWater', root).value) || g.waterGlasses);
-        g.weeklyWorkouts = Math.max(1, Number($('#stWeekly', root).value) || g.weeklyWorkouts);
-        Store.save();
-
-        const newLang = $('#stLang', root).value;
-        const langChanged = newLang !== Lang.lang;
-        if (langChanged) Lang.set(newLang);
-
-        Modal.close();
-        if (langChanged) { applyStaticLang(); applyUserToUI(user); }
-        Toast.show(t('stSaved'));
-        Router.render();
       };
     },
   });
@@ -404,34 +387,28 @@ function initNotifications() {
   document.addEventListener('click', e => { if (!e.target.closest('#notifPanel') && !e.target.closest('#notifBtn')) panel.classList.remove('open'); });
   render(); // aggiorna subito il pallino
 }
+/* Applica e ricorda il tema; ridisegna perche' i grafici leggono i colori */
+function setTheme(theme, redraw = true) {
+  const dark = theme === 'dark', btn = $('#themeToggle');
+  document.documentElement.dataset.theme = theme;
+  btn.innerHTML = ic(dark ? 'sun' : 'moon');
+  btn.setAttribute('aria-label', t(dark ? 'themeToLight' : 'themeToDark'));
+  $('meta[name="theme-color"]').content = dark ? '#121312' : '#f3f3f2'; // barra di stato = sfondo
+  if (!redraw) return;
+  localStorage.setItem('fws-theme', theme);
+  if (!document.body.classList.contains('auth-locked')) Router.render();
+}
 function initTheme() {
-  const saved = localStorage.getItem('fws-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = saved;
-  const btn = $('#themeToggle');
-  const setIcon = () => {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    btn.innerHTML = ic(dark ? 'sun' : 'moon');
-    btn.setAttribute('aria-label', t(dark ? 'themeToLight' : 'themeToDark'));
-    $('meta[name="theme-color"]').content = dark ? '#121312' : '#f3f3f2'; // barra di stato = sfondo
-  };
-  setIcon();
-  btn.onclick = () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('fws-theme', next);
-    setIcon();
-    if (!document.body.classList.contains('auth-locked')) Router.render();
-  };
+  setTheme(localStorage.getItem('fws-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), false);
+  $('#themeToggle').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 }
 
-/* "Altro" sul telefono: le pagine fuori dalla barra, più il tema */
+/* "Altro" sul telefono: tutto ciò che non sta nella barra */
 function moreSheet() {
-  const dark = document.documentElement.dataset.theme === 'dark';
   const go = (page, icon, key) => ({ icon, label: t(key), current: State.page === page, run: () => Router.go(page) });
   actionSheet(t('bnavMore'), [
-    go('misure', 'ruler', 'navMeas'), go('calendario', 'calendar', 'navCal'), go('progressi', 'trending', 'navProg'),
+    go('obiettivi', 'target', 'navGoals'), go('riposo', 'moon', 'navRest'), go('salute', 'heart', 'navHealth'), go('calendario', 'calendar', 'navCal'), go('progressi', 'trending', 'navProg'),
     { icon: 'clipboard', label: t('tplTitle'), run: templatesDialog },
-    { icon: dark ? 'sun' : 'moon', label: t(dark ? 'themeToLight' : 'themeToDark'), run: () => $('#themeToggle').click() },
     { icon: 'gear', label: t('pmSettings'), run: () => settingsForm(CURRENT_USER) },
   ]);
 }
@@ -453,7 +430,7 @@ function initNav() {
 /* =====================================================================
    ROUTER / BOOT
    ===================================================================== */
-const PAGE_NAMES = ['dashboard', 'misure', 'allenamento', 'alimentazione', 'riposo', 'salute', 'calendario', 'progressi'];
+const PAGE_NAMES = ['dashboard', 'misure', 'allenamento', 'alimentazione', 'riposo', 'salute', 'calendario', 'progressi', 'obiettivi'];
 const State = { page: 'dashboard', foodDate: todayISO(), range: 0, calMonth: todayISO().slice(0, 7), calView: 'month', workTab: 'sessions' };
 
 const Router = {
@@ -475,7 +452,7 @@ const Router = {
       $('[data-quick=live]').onclick = liveStartDialog;
       $('#btnLog').onclick = () => actionSheet(t('logWorkout'), [
         { icon: 'dumbbell', label: t('qWorkout'), run: () => workoutForm() },
-        { icon: 'utensils', label: t('qMeal'), run: () => foodForm() },
+        { icon: 'utensils', label: t('qMeal'), run: () => foodForm(null, null, todayISO()) },
         { icon: 'ruler', label: t('qMeasure'), run: () => measurementForm() },
       ]);
     }
@@ -486,9 +463,10 @@ const Router = {
     if (p === 'salute') Pages.saluteMount();
     if (p === 'calendario') Pages.calendarioMount();
     if (p === 'progressi') Pages.progressiMount();
+    if (p === 'obiettivi') Pages.obiettiviMount();
 
     $$('.nav-item, .bnav-item[data-page]').forEach(n => { n.classList.toggle('active', n.dataset.page === p); n.toggleAttribute('aria-current', n.dataset.page === p); });
-    $('#bnavMore').classList.toggle('active', ['misure', 'calendario', 'progressi'].includes(p));
+    $('#bnavMore').classList.toggle('active', ['obiettivi', 'riposo', 'salute', 'calendario', 'progressi'].includes(p));
     Tip.hide();
     hydrateCardTips();
   },

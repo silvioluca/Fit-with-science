@@ -9,7 +9,7 @@
 
 'use strict';
 
-const VERSION = 'fws-v6';
+const VERSION = 'fws-v7';
 
 const ASSETS = [
   './',
@@ -29,6 +29,7 @@ const ASSETS = [
   './js/04-wellness.js',
   './js/05-pages.js',
   './js/06-forms.js',
+  './js/06b-food.js',
   './js/07-integrations.js',
   './js/08-main.js',
 ];

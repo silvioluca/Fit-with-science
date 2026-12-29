@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 const files = [
   'foods-db.js', 'exercises-db.js', 'i18n/it.js', 'i18n/en.js',
   'js/01-core.js', 'js/02-data.js', 'js/03-ui.js', 'js/04-wellness.js',
-  'js/05-pages.js', 'js/06-forms.js', 'js/07-integrations.js', 'js/08-main.js',
+  'js/05-pages.js', 'js/06-forms.js', 'js/06b-food.js', 'js/07-integrations.js', 'js/08-main.js',
 ];
 for (const f of files) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
@@ -299,6 +299,80 @@ ok('share: durata in secondi per il plank', shareTxt.includes('3×60s'));
   eq('nextTemplate: poi il più vecchio', Stats.nextTemplate().tpl.id, 'a');
   Store.data.templates = [];
   eq('nextTemplate: nessun modello → null', Stats.nextTemplate(), null);
+}
+
+/* ---------- cibo: archivio, ricerca, quantità ---------- */
+{
+  const dup = list => { const seen = new Set(); return list.map(x => x.name.toLowerCase()).filter(n => seen.has(n) || !seen.add(n)); };
+  eq('alimenti: nessun doppione', dup(window.FWS_FOODS), []);
+  eq('esercizi: nessun doppione', dup(allExercises()), []);
+  ok('alimenti: valori plausibili', window.FWS_FOODS.every(f => f.name && f.kcal >= 0 && f.kcal <= 902 && f.protein + f.carbs + f.fat <= 105));
+
+  Store.data.customFoods = [{ name: 'Torta della nonna Pina', kcal: 350, protein: 6, carbs: 45, fat: 16 }];
+  const names = (q, n) => FoodSearch.find(q, n).map(f => f.name);
+  eq('normText: accenti, apostrofi, spazi', normText("  Caffè  d’Orzo "), 'caffe d orzo');
+  ok('ricerca: accenti ignorati', names('caffe').some(n => /^Caffè/i.test(n)));
+  ok('ricerca: ordine delle parole libero', names('pollo petto').some(n => /petto di pollo/i.test(n)));
+  ok('ricerca: plurale trova il singolare', names('banane').some(n => /^banana/i.test(n)));
+  ok('ricerca: chi inizia così viene prima', normText(names('riso')[0]).startsWith('riso'));
+  ok('ricerca: trova i personalizzati', names('nonna pina').includes('Torta della nonna Pina'));
+  eq('ricerca: una lettera non cerca', names('a'), []);
+  eq('ricerca: rispetta il limite', names('pa', 5).length, 5);
+  const usual = names('riso', 40).at(-1);
+  ok('ricerca: i soliti salgono', FoodSearch.find('riso', 40, new Set([usual.toLowerCase()])).findIndex(f => f.name === usual) < 39);
+  const t0 = Date.now();
+  for (let i = 0; i < 50; i++) names('pasta al pomodoro');
+  ok('ricerca: sotto i 20 ms', (Date.now() - t0) / 50 < 20);
+
+  eq('parseGrams', ['80 g', '2 pz (120 g)', '1,5 pz (82,5 g)', '', null].map(parseGrams), [80, 120, 82.5, 0, 0]);
+  eq('parseGrams: ml', ['250 ml', '1 tazza (250 ml)', '½ bicchiere (100 ml)'].map(parseGrams), [250, 250, 100]);
+  const egg = { name: 'Uovo', unitG: 60, portion: 120 }, milk = { name: 'Latte prova', liquid: 1, portion: 250 };
+  eq('qtyLabel: pezzi', [120, 90, 130, 1.5].map(g => qtyLabel(g, egg)), ['2 pz (120 g)', '1½ pz (90 g)', '130 g', '1,5 g']);
+  eq('qtyLabel: senza misura', qtyLabel(80), '80 g');
+  eq('qtyLabel: tazza a colazione, bicchiere altrove', [qtyLabel(250, milk, 'Colazione'), qtyLabel(200, milk, 'Colazione'), qtyLabel(400, milk, 'Cena'), qtyLabel(330, milk, 'Cena')],
+    ['1 tazza (250 ml)', '1 bicchiere (200 ml)', '2 bicchieri (400 ml)', '330 ml']);
+  eq('qtyLabel e parseGrams tornano', [60, 90, 130, 600].map(g => parseGrams(qtyLabel(g, egg))), [60, 90, 130, 600]);
+  eq('defaultGrams: una tazza, un bicchiere, i pezzi della porzione', [defaultGrams(milk, 'Colazione'), defaultGrams(milk, 'Pranzo'), defaultGrams(egg)], [250, 200, 120]);
+  Store.data.foodPrefs = { [prefKey('Latte prova', milk, 'Colazione')]: 300 };
+  eq('defaultGrams: abitudini separate per colazione', [defaultGrams(milk, 'Colazione'), defaultGrams(milk, 'Cena')], [300, 200]);
+  Store.data.foodPrefs = {};
+  const am = findFood('Caffè americano');
+  eq('caffè americano a tazza anche fuori colazione', qtyLabel(defaultGrams(am, 'Pranzo'), am, 'Pranzo'), '1 tazza (200 ml)');
+  eq('espresso a tazzina', qtyLabel(30, findFood('Caffè espresso')), '1 tazzina (30 ml)');
+  ok('bevande: tutte con un recipiente', window.FWS_FOODS.filter(f => f.cat === 'Bevande').every(f => f.liquid && measuresOf(f, 'Cena').every(m => m.g > 0 && t('ms_' + m.k) !== 'ms_' + m.k)));
+  ok('OFF: i prodotti a ml sono liquidi, gli olii no', OFF.toFood({ product_name: 'x', product_quantity_unit: 'ml', nutriments: {} }).liquid === 1 && !OFF.toFood({ product_name: 'olio', product_quantity_unit: 'ml', nutriments: { fat_100g: 91 } }).liquid);
+  eq('scaleFood', scaleFood({ g: 100, kcal: 353, protein: 11, carbs: 72, fat: 1.5 }, 80), { kcal: 282, protein: 8.8, carbs: 57.6, fat: 1.2 });
+  eq('scaleFood: base a zero grammi', scaleFood({ g: 0, kcal: 100, protein: 1, carbs: 1, fat: 1 }, 80), { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+  eq('mealByTime', [8, 13, 17, 20].map(mealByTime), ['Colazione', 'Pranzo', 'Spuntino', 'Cena']);
+
+  const p = OFF.toFood({ product_name: 'Fette biscottate', brands: ['xx:mulino-bianco'], serving_quantity: '32', nutriments: { 'energy-kcal_100g': 408, proteins_100g: 11, carbohydrates_100g: 75, fat_100g: 6 } });
+  eq('OFF: marca e porzione', [p.name, p.portion, p.kcal], ['Fette biscottate (Mulino bianco)', 32, 408]);
+  ok('OFF: scheda buona accettata', OFF.plausible(p));
+  ok('OFF: energia assurda scartata', !OFF.plausible({ ...p, kcal: 40 }) && !OFF.plausible({ ...p, kcal: 1700 }));
+
+  Store.data.meals = [
+    { id: 'a', date: todayISO(), meal: 'Colazione', name: 'Banana', qty: '120 g', kcal: 107, protein: 1.3, carbs: 27, fat: .4 },
+    { id: 'b', date: daysAgo(1), meal: 'Pranzo', name: 'Piatto sparito', qty: '200 g', kcal: 300, protein: 20, carbs: 30, fat: 10 },
+    { id: 'c', date: daysAgo(200), meal: 'Pranzo', name: 'Vecchissimo', qty: '100 g', kcal: 1, protein: 0, carbs: 0, fat: 0 },
+  ];
+  eq('usualFoods: ordine per pasto', [usualFoods('Colazione')[0].name, usualFoods('Pranzo')[0].name, usualFoods('Pranzo').length], ['Banana', 'Piatto sparito', 2]);
+  eq('usualFoods: valori ricavati dal diario', usualFoods('Pranzo')[0].kcal, 150);
+}
+
+/* ---------- esercizi: dischi e riordino ---------- */
+{
+  ok('isBarbell: esclusi i nuovi senza bilanciere', !allExercises().filter(e => /corpo libero|split|cossack|landmine|trap bar|belt|pendulum|wall|una gamba|elastic|box jump/i.test(e.name)).some(e => Stats.isBarbell(e.name)));
+  const mv = (a, b) => { const l = ['a', 'b', 'c', 'd']; moveItem(l, a, b); return l.join(''); };
+  eq('moveItem', [mv(0, 2), mv(3, 0), mv(1, 1)], ['bcad', 'dabc', 'abcd']);
+}
+
+/* ---------- testi: stesse chiavi nelle due lingue, nessuna mancante ---------- */
+{
+  const it = Object.keys(window.FWS_I18N.it), en = Object.keys(window.FWS_I18N.en);
+  eq('i18n: chiavi uguali', [it.filter(k => !en.includes(k)), en.filter(k => !it.includes(k))], [[], []]);
+  const src = files.filter(f => f.startsWith('js/')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  const used = [...new Set([...src.matchAll(/\bt\('(\w+)'[,)]/g)].map(m => m[1]))].filter(k => k !== 'chiave');
+  eq('i18n: chiavi usate presenti', used.filter(k => !it.includes(k)), []);
 }
 
 /* ---------- esito ---------- */

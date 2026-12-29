@@ -1089,6 +1089,48 @@ const Pages = {
     applyView();
   },
 
+  /* ------------------------------------------------ OBIETTIVI */
+  obiettivi() {
+    const g = Store.data.goals, mac = Stats.dayMacros(todayISO()), week = Stats.weekWorkouts().length;
+    const water = Store.data.water[todayISO()] || 0;
+    const row = (f, label, now, step, opt) => `<div class="ex-line"><span class="lbl">${label}<small>${now}</small></span>${stepperHTML(f, g[f], step, label, opt)}</div>`;
+    const today = (v, unit = '') => t('todayVal', nf(Math.round(v)) + unit);
+    return `
+    <div class="page">
+      <div class="page-head"><div class="page-title"><h1>${t('navGoals')}</h1><p>${t('goalsSub')}</p></div></div>
+      <div class="grid grid-2">
+        <div class="card" id="goalsFood"><div class="card-title">${t('goalsDaily')}</div>
+          ${row('kcal', t('stKcal'), today(mac.kcal), 50, { min: 500 })}
+          ${row('protein', t('protein'), today(mac.protein, ' g'), 5, { min: 5 })}
+          ${row('carbs', t('carbs'), today(mac.carbs, ' g'), 5, { min: 5 })}
+          ${row('fat', t('fat'), today(mac.fat, ' g'), 5, { min: 5 })}
+          ${row('waterGlasses', t('goalsWater'), today(water), 1, { min: 1, max: 16 })}
+          <p class="hint" id="goalsCheck"></p>
+        </div>
+        <div class="card" id="goalsWork"><div class="card-title">${t('goalsWeekly')}</div>
+          ${row('weeklyWorkouts', t('stWeekly'), t('last7Val', week), 1, { min: 1, max: 14 })}
+        </div>
+      </div>
+    </div>`;
+  },
+
+  obiettiviMount() {
+    const g = Store.data.goals;
+    let wait = null;
+    const check = () => { // i macro e le calorie dicono la stessa cosa?
+      const sum = Math.round(4 * g.protein + 4 * g.carbs + 9 * g.fat), diff = sum - g.kcal;
+      $('#goalsCheck').textContent = Math.abs(diff) <= 50 ? t('goalsOk', nf(sum)) : t(diff > 0 ? 'goalsOver' : 'goalsUnder', nf(sum), nf(Math.abs(diff)));
+    };
+    bindSteppers($('#content'), (f, v) => {
+      if (g[f] === v) return;
+      g[f] = v;
+      check();
+      clearTimeout(wait); // salva da solo, a fine modifica
+      wait = setTimeout(() => Store.save(), 400);
+    });
+    check();
+  },
+
   /* ------------------------------------------------ PROGRESSI */
   progressi() {
     return `

@@ -158,6 +158,73 @@ function actionSheet(title, items) {
   });
 }
 
+/* Riordino col trascinamento: [data-grip] e' la maniglia di ogni [data-sort].
+   Funziona col dito, col mouse e con le frecce; vicino ai bordi la lista scorre. */
+function sortable(list, onMove) {
+  const all = () => $$('[data-sort]', list);
+  $$('[data-grip]', list).forEach(grip => {
+    const el = grip.closest('[data-sort]');
+    grip.oncontextmenu = e => e.preventDefault();
+    grip.onkeydown = e => {
+      const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const i = all().indexOf(el), to = i + d;
+      if (to < 0 || to >= all().length) return;
+      onMove(i, to);
+      $('[data-grip]', all()[to])?.focus();
+    };
+    grip.onpointerdown = e => {
+      if (e.button) return;
+      e.preventDefault();
+      const items = all(), from = items.indexOf(el);
+      const box = items.map(x => ({ top: x.offsetTop, h: x.offsetHeight }));
+      const own = box[from], last = box[box.length - 1];
+      const scroller = list.closest('.modal-body'), startScroll = scroller?.scrollTop || 0, startY = e.clientY;
+      let y = startY, to = from, raf = 0;
+      grip.setPointerCapture(e.pointerId);
+      list.classList.add('sorting');
+      el.classList.add('dragging');
+      if (navigator.vibrate) navigator.vibrate(10);
+
+      const frame = () => {
+        if (scroller) {
+          const r = scroller.getBoundingClientRect();
+          const up = r.top + 48 - y, down = y - r.bottom + 48; // piu' vicino al bordo, piu' veloce
+          if (up > 0 && y < startY) scroller.scrollTop -= Math.min(8, Math.ceil(up / 8));
+          else if (down > 0 && y > startY) scroller.scrollTop += Math.min(8, Math.ceil(down / 8));
+        }
+        const raw = y - startY + (scroller?.scrollTop || 0) - startScroll;
+        const dy = Math.min(last.top + last.h - own.top - own.h, Math.max(box[0].top - own.top, raw));
+        const top = own.top + dy, bottom = top + own.h;
+        to = from;
+        box.forEach((b, i) => { // scambia quando il bordo supera la meta' della riga vicina
+          if (i < from && top < b.top + b.h / 2) to = Math.min(to, i);
+          if (i > from && bottom > b.top + b.h / 2) to = Math.max(to, i);
+        });
+        items.forEach((x, i) => {
+          x.style.transform = `translateY(${i === from ? dy : i > from && i <= to ? -own.h : i < from && i >= to ? own.h : 0}px)`;
+        });
+        raf = requestAnimationFrame(frame);
+      };
+      const end = ok => {
+        cancelAnimationFrame(raf);
+        grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+        list.classList.remove('sorting');
+        el.classList.remove('dragging');
+        items.forEach(x => { x.style.transform = ''; });
+        if (ok && to !== from) onMove(from, to);
+      };
+      grip.onpointermove = ev => { y = ev.clientY; };
+      grip.onpointerup = () => end(true);
+      grip.onpointercancel = () => end(false);
+      raf = requestAnimationFrame(frame);
+    };
+  });
+}
+const gripHTML = name => `<button type="button" class="grip" data-grip aria-label="${esc(t('moveEx', name))}" title="${t('dragHint')}">${ic('grip')}</button>`;
+const moveItem = (arr, from, to) => { arr.splice(to, 0, arr.splice(from, 1)[0]); };
+
 /* Spiegazioni delle metriche: una sola bolla, posizionata sull'icona toccata */
 const Tip = {
   el: null, src: null,
@@ -340,7 +407,7 @@ const Stats = {
   /* Riconosce dal nome gli esercizi col bilanciere olimpico */
   isBarbell(name) {
     const n = name.toLowerCase();
-    if (/manubri|dumbbell|\bez\b|macchina|machine|multipower|smith|goblet|hack|bulgar|kettlebell|cav[oi]|cable|pistol|sissy|jump/.test(n)) return false;
+    if (/corpo libero|split|cossack|landmine|trap bar|belt|pendulum|wall|una gamba|manubri|dumbbell|\bez\b|macchina|machine|multipower|smith|goblet|hack|bulgar|kettlebell|cav[oi]|cable|pistol|sissy|jump/.test(n)) return false;
     return /bilanciere|barbell|squat|stacco|deadlift|hip thrust|good morning|bench press|military press/.test(n);
   },
 

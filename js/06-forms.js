@@ -153,8 +153,12 @@ function exercisePicker(onPick) {
     return `<button type="button" class="act-row" data-name="${esc(x.name)}"><span><b>${esc(x.name)}</b><small>${esc(gDisp(x.group))}${p ? ' · ' + exSummary(p) : ''}</small></span>${ic('plus')}</button>`;
   };
   const draw = () => {
-    const q = inp.value.trim().toLowerCase();
-    const all = allExercises().filter(x => (!group || x.group === group) && (!q || x.name.toLowerCase().includes(q)));
+    const q = inp.value.trim().toLowerCase(), words = normText(q).split(' ').filter(Boolean);
+    const all = allExercises().filter(x => {
+      if (group && x.group !== group) return false;
+      const hay = normText(`${x.name} ${x.group}`);
+      return words.every(w => hay.includes(w));
+    });
     const recent = q ? [] : [...last.keys()].map(k => all.find(x => x.name.toLowerCase() === k)).filter(Boolean).slice(0, 8);
     const rest = all.filter(x => !recent.includes(x));
     const canCreate = q && !findExercise(q);
@@ -210,8 +214,8 @@ function exerciseEditor(root, exs) {
   };
 
   const draw = () => {
-    mount.innerHTML = exs.map((e, i) => `<div class="ex-item ${i === open ? 'open' : ''}">
-      <button type="button" class="ex-sum" data-i="${i}" aria-expanded="${i === open}"><span><b>${esc(e.name)}</b><small>${exSummary(e)}</small></span>${ic('chevD')}</button>
+    mount.innerHTML = exs.map((e, i) => `<div class="ex-item ${i === open ? 'open' : ''}" data-sort>
+      <div class="ex-row">${exs.length > 1 ? gripHTML(e.name) : ''}<button type="button" class="ex-sum" data-i="${i}" aria-expanded="${i === open}"><span><b>${esc(e.name)}</b><small>${exSummary(e)}</small></span>${ic('chevD')}</button></div>
       ${i === open ? editHTML(e) : ''}</div>`).join('');
     $('#exNone', root).hidden = exs.length > 0;
 
@@ -220,6 +224,12 @@ function exerciseEditor(root, exs) {
       open = open === i ? -1 : i;
       draw();
       if (open >= 0) $('.ex-item.open', mount).scrollIntoView({ block: 'nearest' });
+    });
+    sortable(mount, (from, to) => {
+      const cur = exs[open];
+      moveItem(exs, from, to);
+      open = exs.indexOf(cur);
+      draw();
     });
     const e = exs[open];
     if (!e) return;
@@ -740,14 +750,23 @@ function liveDialog() {
         const missing = LIVE.exs.reduce((a, e) => a + Math.max(0, e.total - e.done), 0);
         queue.innerHTML = `
           ${LIVE.exs.length ? `<h4 class="sec-title">${t('liveQueue')}</h4><div class="live-queue">${LIVE.exs.map((e, i) => `
-            <button type="button" class="act-row ${i === LIVE.cur ? 'current' : ''}" data-go="${i}" ${i === LIVE.cur ? 'aria-current="true"' : ''}>
-              <span><b>${esc(e.name)}</b><small class="${complete(e) ? 'done' : ''}">${t('setProgress', e.done, e.total)}</small></span>${ic(complete(e) ? 'check' : 'chevR')}</button>`).join('')}
+            <div class="live-item" data-sort>${LIVE.exs.length > 1 ? gripHTML(e.name) : ''}<button type="button" class="act-row ${i === LIVE.cur ? 'current' : ''}" data-go="${i}" ${i === LIVE.cur ? 'aria-current="true"' : ''}>
+              <span><b>${esc(e.name)}</b><small class="${complete(e) ? 'done' : ''}">${t('setProgress', e.done, e.total)}</small></span>${ic(complete(e) ? 'check' : 'chevR')}</button></div>`).join('')}
             <button type="button" class="act-row" data-add><span><b>${t('addExercise')}</b></span>${ic('plus')}</button></div>` : ''}
           <div class="live-end">
             <button type="button" class="btn btn-ghost danger" data-discard>${t('liveDiscardBtn')}</button>
             ${missing && LIVE.exs.some(e => e.done) ? `<button type="button" class="btn" data-finish>${t('liveSaveBtn')}</button>` : ''}
           </div>`;
         $$('[data-go]', queue).forEach(b => b.onclick = () => goTo(Number(b.dataset.go)));
+        const box = $('.live-queue', queue);
+        if (box) sortable(box, (from, to) => {
+          clearTimeout(auto);
+          const now = LIVE.exs[LIVE.cur];
+          moveItem(LIVE.exs, from, to);
+          LIVE.cur = LIVE.exs.indexOf(now);
+          LiveCtl.persist();
+          drawQueue();
+        });
         const add = $('[data-add]', queue);
         if (add) add.onclick = addEx;
         $('[data-discard]', queue).onclick = () => { clearTimeout(auto); Modal.ask(t('liveDiscardQ'), t('liveDiscardBtn'), () => { LiveCtl.end(); Modal.close(); }); };
@@ -862,204 +881,6 @@ function templatesDialog() {
         Toast.show(t('tplDeleted'));
         Router.render();
       }));
-    },
-  });
-}
-
-/* Database alimenti: statico (foods-db.js) + personalizzati dell'utente */
-function allFoods() { return [...(window.FWS_FOODS || []), ...(Store.data.customFoods || [])]; }
-
-function findFood(name) {
-  const q = name.trim().toLowerCase();
-  return allFoods().find(fd => fd.name.toLowerCase() === q) || null;
-}
-
-/* Ricerca su Open Food Facts (API pubblica, CORS abilitato) */
-async function searchOpenFoodFacts(query) {
-  const url = 'https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=6'
-    + '&fields=product_name,brands,nutriments&search_terms=' + encodeURIComponent(query);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('off ' + res.status);
-  const j = await res.json();
-  return (j.products || []).map(p => {
-    const n = p.nutriments || {};
-    return {
-      name: (p.product_name || '').trim(),
-      brand: (p.brands || '').split(',')[0].trim(),
-      kcal: Number(n['energy-kcal_100g']) || 0,
-      protein: round1(Number(n.proteins_100g) || 0),
-      carbs: round1(Number(n.carbohydrates_100g) || 0),
-      fat: round1(Number(n.fat_100g) || 0),
-    };
-  }).filter(fd => fd.name && fd.kcal > 0);
-}
-
-function foodForm(existing = null, mealKey = 'Colazione', forceDate = null) {
-  const f = existing || { name: '', qty: '', kcal: '', protein: '', carbs: '', fat: '' };
-  // qty può essere "80 g" oppure "10 pz (12 g)" → i grammi sono tra parentesi
-  const parseGrams = q => { const m = /\((\d+(?:[.,]\d+)?)\s*g\)/.exec(q || ''); return m ? parseFloat(m[1].replace(',', '.')) : (parseFloat(q) || ''); };
-  const gramsInit = existing ? parseGrams(existing.qty) : '';
-  let per100 = existing ? findFood(existing.name) : null; // alimento selezionato dal DB
-
-  Modal.open({
-    title: existing ? t('editFood') : t('addTo', mealLabel(mealKey)),
-    body: `<div class="form-grid">
-      <div class="field full fs-wrap"><label>${t('foodName')} *</label>
-        <input id="ffName" data-req value="${esc(f.name)}" placeholder="${t('phFood')}" autocomplete="off">
-        <div class="fs-list" id="ffList"></div>
-        <div class="err-msg">${t('required')}</div></div>
-      <div class="field" id="ffCountField" style="display:none"><label>${t('pieces')}</label><input type="number" min="0" step="0.5" id="ffCount" placeholder="1"></div>
-      <div class="field"><label>${t('grams')}</label><input type="number" min="0" id="ffGrams" value="${gramsInit}" placeholder="100"></div>
-      <div class="field"><label>${t('meal')}</label>
-        <select id="ffMeal">${MEAL_KEYS.map(m => `<option value="${m}" ${(existing?.meal || mealKey) === m ? 'selected' : ''}>${mealLabel(m)}</option>`).join('')}</select></div>
-      <div class="field"><label>${t('kcalUnit')} *</label><input type="number" min="0" id="ffKcal" data-req data-pos value="${f.kcal}"><div class="err-msg">${t('required')}</div></div>
-      <div class="field"><label>${t('protein')}</label><input type="number" min="0" step="0.1" id="ffP" value="${f.protein}"></div>
-      <div class="field"><label>${t('carbs')}</label><input type="number" min="0" step="0.1" id="ffC" value="${f.carbs}"></div>
-      <div class="field"><label>${t('fat')}</label><input type="number" min="0" step="0.1" id="ffF" value="${f.fat}"></div>
-      <div class="full hint">${t('autoCalc')}</div>
-    </div>`,
-    footer: `<button class="btn" onclick="Modal.close()">${t('cancel')}</button><button class="btn btn-primary" id="ffSave">${t('save')}</button>`,
-    onMount(root) {
-      const nameInp = $('#ffName', root), gramsInp = $('#ffGrams', root), list = $('#ffList', root);
-      const countField = $('#ffCountField', root), countInp = $('#ffCount', root);
-
-      // grammi + alimento selezionato → macro calcolate (per 100 g)
-      const recalc = () => {
-        const g = Number(gramsInp.value);
-        if (!per100 || !g) return;
-        $('#ffKcal', root).value = Math.round(per100.kcal * g / 100);
-        $('#ffP', root).value = round1(per100.protein * g / 100);
-        $('#ffC', root).value = round1(per100.carbs * g / 100);
-        $('#ffF', root).value = round1(per100.fat * g / 100);
-      };
-
-      // Alimenti numerabili (unitG): mostra il campo pezzi e tienilo in sync coi grammi
-      const syncCount = () => {
-        if (per100?.unitG) {
-          countField.style.display = '';
-          const g = Number(gramsInp.value);
-          countInp.value = g ? round1(g / per100.unitG) : '';
-        } else {
-          countField.style.display = 'none';
-          countInp.value = '';
-        }
-      };
-
-      const pick = fd => {
-        per100 = fd;
-        nameInp.value = fd.name;
-        list.classList.remove('open');
-        // Grammatura ricordata dall'ultima volta; altrimenti 1 pezzo o 100 g
-        const pref = Store.data.foodPrefs[fd.name.toLowerCase()];
-        if (!gramsInp.value || !existing) gramsInp.value = pref || (fd.unitG ? fd.unitG : 100);
-        syncCount();
-        recalc();
-      };
-      if (per100) syncCount(); // modifica di un alimento numerabile esistente
-
-      let debounceT = null;
-      const showSuggestions = () => {
-        const q = nameInp.value.trim().toLowerCase();
-        clearTimeout(debounceT);
-        if (q.length < 2) { list.classList.remove('open'); return; }
-        const matches = allFoods().filter(fd => fd.name.toLowerCase().includes(q)).slice(0, 8);
-
-        // Nessun match locale → ricerca online automatica (debounce)
-        if (!matches.length && q.length >= 3) {
-          list.innerHTML = `<div class="fs-empty">${t('searching')}</div>`;
-          list.classList.add('open');
-          debounceT = setTimeout(() => onlineSearch(nameInp.value.trim()), 500);
-          return;
-        }
-
-        list.innerHTML = matches.map((fd, i) =>
-          `<button type="button" class="fs-item" data-i="${i}"><span>${esc(fd.name)}</span><small>${fd.kcal} kcal ${t('per100')}${fd.unitG ? ' · ' + t('pieceApprox', fd.unitG) : ''}</small></button>`
-        ).join('') + `<button type="button" class="fs-item fs-online" id="ffOnline">${ic('search')} ${t('searchOnline')}: "${esc(nameInp.value.trim())}"</button>`;
-        list.classList.add('open');
-        $$('.fs-item[data-i]', list).forEach(b => b.onclick = () => pick(matches[Number(b.dataset.i)]));
-        $('#ffOnline', list).onclick = () => onlineSearch(nameInp.value.trim());
-      };
-
-      // Alimento assente → cerca su Open Food Facts e aggiungilo al DB personale
-      const onlineSearch = async q => {
-        list.innerHTML = `<div class="fs-empty">${t('searching')}</div>`;
-        try {
-          const results = await searchOpenFoodFacts(q);
-          if (!results.length) { list.innerHTML = `<div class="fs-empty">${t('noOnlineRes')}</div>`; return; }
-          list.innerHTML = results.map((fd, i) =>
-            `<button type="button" class="fs-item" data-i="${i}"><span>${esc(fd.name)}${fd.brand ? ` <small>(${esc(fd.brand)})</small>` : ''}</span><small>${fd.kcal} kcal ${t('per100')}</small></button>`
-          ).join('');
-          $$('.fs-item[data-i]', list).forEach(b => b.onclick = () => {
-            const fd = results[Number(b.dataset.i)];
-            const entry = { name: fd.name, kcal: fd.kcal, protein: fd.protein, carbs: fd.carbs, fat: fd.fat };
-            if (!findFood(entry.name)) {
-              Store.data.customFoods.push(entry);
-              Store.save();
-              Toast.show(t('foodDbAdded', entry.name), 'info');
-            }
-            pick(entry);
-          });
-        } catch { list.innerHTML = `<div class="fs-empty">${t('onlineErr')}</div>`; }
-      };
-
-      nameInp.oninput = () => { per100 = null; syncCount(); showSuggestions(); };
-      gramsInp.oninput = () => { syncCount(); recalc(); };
-      countInp.oninput = () => {
-        if (!per100?.unitG) return;
-        const n = Number(countInp.value);
-        gramsInp.value = n ? round1(n * per100.unitG) : '';
-        recalc();
-      };
-      root.addEventListener('click', e => { if (!e.target.closest('.fs-wrap')) list.classList.remove('open'); });
-
-      $('#ffSave', root).onclick = async () => {
-        // Alimento sconosciuto e kcal vuote → lookup automatico e creazione in DB
-        const typedName = nameInp.value.trim();
-        if (typedName && !findFood(typedName) && !Number($('#ffKcal', root).value)) {
-          Toast.show(t('searching'), 'info');
-          try {
-            const results = await searchOpenFoodFacts(typedName);
-            if (results.length) {
-              const fd = results[0];
-              const entry = { name: fd.name, kcal: fd.kcal, protein: fd.protein, carbs: fd.carbs, fat: fd.fat };
-              if (!findFood(entry.name)) {
-                Store.data.customFoods.push(entry);
-                Store.save();
-                Toast.show(t('foodDbAdded', entry.name), 'info');
-              }
-              pick(entry); // compila nome + valori dai grammi
-            }
-          } catch { /* offline o API giù: si prosegue con la validazione normale */ }
-        }
-        if (!validateForm(root)) { Toast.show(t('reqFields'), 'error'); return; }
-        const grams = Number(gramsInp.value) || 0;
-        const count = per100?.unitG ? Number(countInp.value) || 0 : 0;
-        const rec = {
-          id: existing?.id || uid(), date: existing?.date || forceDate || State.foodDate,
-          meal: $('#ffMeal', root).value, name: nameInp.value.trim(),
-          qty: count ? `${count} pz (${grams} g)` : (grams ? `${grams} g` : '—'),
-          kcal: Number($('#ffKcal', root).value), protein: Number($('#ffP', root).value) || 0,
-          carbs: Number($('#ffC', root).value) || 0, fat: Number($('#ffF', root).value) || 0,
-        };
-        // Alimento inserito a mano e non in DB → deduci i valori/100g e salvalo
-        if (!findFood(rec.name) && grams > 0 && rec.kcal > 0) {
-          Store.data.customFoods.push({
-            name: rec.name,
-            kcal: Math.round(rec.kcal / grams * 100),
-            protein: round1(rec.protein / grams * 100),
-            carbs: round1(rec.carbs / grams * 100),
-            fat: round1(rec.fat / grams * 100),
-          });
-          Toast.show(t('foodDbAdded', rec.name), 'info');
-        }
-        // Memorizza la grammatura: la prossima volta l'alimento parte da qui
-        if (rec.name && grams > 0) Store.data.foodPrefs[rec.name.toLowerCase()] = grams;
-        if (existing) {
-          const i = Store.data.meals.findIndex(x => x.id === existing.id);
-          Store.data.meals[i] = rec;
-        } else Store.data.meals.push(rec);
-        Store.save(); Modal.close(); Toast.show(existing ? t('foodUpdated') : t('foodAdded')); Router.render();
-      };
     },
   });
 }
@@ -1196,7 +1017,7 @@ function calendarDayDialog(iso) {
   const mac = Stats.dayMacros(iso);
 
   const goWorkout = () => { Modal.closeThen(() => workoutForm(null, { name: '', group: '', duration: 60, exercises: [], date: iso })); };
-  const goMeal = () => { Modal.closeThen(() => foodForm(null, 'Colazione', iso)); };
+  const goMeal = () => { Modal.closeThen(() => foodForm(null, null, iso)); };
 
   const workHTML = works.length ? works.map(w => `<div class="list-row">
       <div class="list-main"><b>${esc(w.name)}</b><span>${w.exercises.length} ${t('exercises')} · ${w.duration} min</span></div>
@@ -1317,12 +1138,12 @@ function dishForm(prefill = null) {
         const inp = $('.dr-name', row), list = $('.dr-list', row), grams = $('.dr-grams', row);
         inp.oninput = () => {
           rowFood.delete(row); recalc();
-          const q = inp.value.trim().toLowerCase();
+          const q = inp.value.trim();
           if (q.length < 2) { list.classList.remove('open'); return; }
-          const matches = allFoods().filter(fd => fd.name.toLowerCase().includes(q)).slice(0, 8);
+          const matches = FoodSearch.find(q, 12);
           if (!matches.length) { list.classList.remove('open'); return; }
           list.innerHTML = matches.map((fd, i) =>
-            `<button type="button" class="fs-item" data-i="${i}"><span>${esc(fd.name)}</span><small>${fd.kcal} kcal ${t('per100')}</small></button>`).join('');
+            `<button type="button" class="fs-item" data-i="${i}"><span>${esc(fd.name)}</span><small>${fd.kcal} kcal ${t('per100')}${fd.raw ? ', ' + t('rawShort') : ''}</small></button>`).join('');
           list.classList.add('open');
           $$('.fs-item', list).forEach(b => b.onclick = () => {
             const fd = matches[Number(b.dataset.i)];

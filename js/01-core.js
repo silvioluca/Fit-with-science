@@ -162,6 +162,8 @@ const fmtDateShort = iso => new Date(iso + 'T00:00').toLocaleDateString(locale()
 const round1 = n => Math.round(n * 10) / 10;
 /* Numero a display: virgola/punto secondo la lingua, max 2 decimali */
 const nf = n => (n == null || n === '' || Number.isNaN(Number(n))) ? '—' : Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 }).replace('-', '−');
+/* Testo per le ricerche: minuscolo, senza accenti ne' apostrofi */
+const normText = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, ' ').replace(/\s+/g, ' ').trim();
 const nfs = n => (n > 0 ? '+' : '') + nf(n); // con segno, per le variazioni
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -200,6 +202,8 @@ const ICONS = {
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
   more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+  home: '<path d="m3 10.5 9-7.5 9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
   dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   chevD: '<polyline points="6 9 12 15 18 9"/>',
   chevU: '<polyline points="18 15 12 9 6 15"/>',
@@ -229,8 +233,8 @@ function hydrateIcons(root = document) {
 
 /* Aggiorna le etichette statiche di index.html secondo la lingua attiva */
 function applyStaticLang() {
-  const navMap = { dashboard: 'navDash', misure: 'navMeas', allenamento: 'navWork', alimentazione: 'navFood', riposo: 'navRest', salute: 'navHealth', calendario: 'navCal', progressi: 'navProg' };
-  const bnavMap = { dashboard: 'bnavHome', misure: 'bnavMeas', allenamento: 'bnavWork', alimentazione: 'bnavFood', riposo: 'bnavRest', salute: 'bnavHealth', calendario: 'bnavCal', progressi: 'bnavProg' };
+  const navMap = { dashboard: 'navDash', misure: 'navMeas', allenamento: 'navWork', alimentazione: 'navFood', riposo: 'navRest', salute: 'navHealth', calendario: 'navCal', progressi: 'navProg', obiettivi: 'navGoals' };
+  const bnavMap = { dashboard: 'bnavHome', misure: 'bnavMeas', allenamento: 'bnavWork', alimentazione: 'bnavFood' };
   $$('.nav-item').forEach(n => { $('.nav-label', n).textContent = t(navMap[n.dataset.page]); });
   $$('.bnav-item').forEach(n => { n.lastChild.textContent = t(n.dataset.page ? bnavMap[n.dataset.page] : 'bnavMore'); });
   $('.brand-tag').textContent = t('brandTag');
